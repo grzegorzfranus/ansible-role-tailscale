@@ -128,7 +128,7 @@ tailscale_enable_forwarding: false
 tailscale_service_enabled: true
 
 # Start of the service during the role run
-# auto starts it when tailscale_service_enabled is true, false never starts it
+# auto starts it when tailscale_service_enabled is true, false never starts or restarts it
 # Login with tailscale_auth_key needs a running service
 # Valid values: auto, true, false
 tailscale_systemctl_start: "auto"
