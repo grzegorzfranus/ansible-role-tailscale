@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.1](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.10.0...v1.10.1) (2026-12-25)
+
+
+### Code Refactoring
+
+* remove dead options and align the style with the Tomcat role ([#70](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/70)) ([#71](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/71)) ([05c2733](https://github.com/grzegorzfranus/ansible-role-tailscale/commit/05c273377b77643919f7425afa88a313dfc33ae1))
+
 ## [1.10.0](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.9.11...v1.10.0) (2026-12-25)
 
 
