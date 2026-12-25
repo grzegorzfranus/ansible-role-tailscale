@@ -3,7 +3,8 @@
 # Ansible Role: Tailscale - Tasks: Main
 # =============================================================================
 # Orchestrates role execution in order.
-# Flow: vars → validate → assert → OS check → prereqs → repo → install → service → logging → auth → remove
+# Flow: include_vars → validate → assert → OS check → prerequisites → repository → install → service → logging → auth → remove
+# Task files are imported statically, so the tags set here reach the tasks inside them.
 # =============================================================================
 
 - name: Tailscale | include_vars | Gather OS specific variables
@@ -26,7 +27,7 @@
     - init
 
 - name: Tailscale | validate | Perform comprehensive system validation
-  ansible.builtin.include_tasks: validate.yml
+  ansible.builtin.import_tasks: validate.yml
   when:
     - tailscale_validate_system | bool
     - tailscale_state | lower != 'absent'
@@ -37,7 +38,7 @@
     - init
 
 - name: Tailscale | assert | Validate all role variables
-  ansible.builtin.include_tasks: assert.yml
+  ansible.builtin.import_tasks: assert.yml
   tags:
     - always
     - validate
@@ -59,84 +60,98 @@
     - setup
     - init
 
-- name: Tailscale | prerequisites | Verify system prerequisites
-  ansible.builtin.include_tasks: prerequisites.yml
+- name: Tailscale | main | Install and configure Tailscale
   when:
     - tailscale_state | lower != 'absent'
-  tags:
-    - install
-    - requirements
-    - setup
+  block:
+    - name: Tailscale | prerequisites | Verify system prerequisites
+      ansible.builtin.import_tasks: prerequisites.yml
+      tags:
+        - install
+        - requirements
+        - setup
 
-- name: Tailscale | repository | Configure package repositories
-  ansible.builtin.include_tasks: repository.yml
-  when:
-    - tailscale_state | lower != 'absent'
-  tags:
-    - requirements
-    - setup
+    - name: Tailscale | main | Check if Tailscale is present
+      ansible.builtin.stat:
+        path: "/usr/bin/tailscale"
+      register: __tailscale_present_check
+      tags:
+        - always
 
-- name: Tailscale | install | Install Tailscale package
-  ansible.builtin.include_tasks: install.yml
-  when:
-    - tailscale_state | lower != 'absent'
-  tags:
-    - install
-    - setup
+    - name: Tailscale | main | Report steps skipped in check mode
+      ansible.builtin.debug:
+        msg: "Tailscale is not installed yet: repository, installation, service, logging and login cannot be simulated in check mode."
+      when:
+        - ansible_check_mode
+        - not __tailscale_present_check.stat.exists
+      tags:
+        - always
 
-- name: Tailscale | service | Configure Tailscale service startup
-  ansible.builtin.include_tasks: service.yml
-  when:
-    - tailscale_state | lower != 'absent'
-  tags:
-    - configure
-    - setup
+    # Check mode installs nothing, so on a host without Tailscale every later step would fail on a missing
+    # package, repository or service.
+    - name: Tailscale | main | Deploy Tailscale
+      when:
+        - not ansible_check_mode or __tailscale_present_check.stat.exists
+      block:
+        - name: Tailscale | repository | Configure package repositories
+          ansible.builtin.import_tasks: repository.yml
+          tags:
+            - install
+            - requirements
+            - setup
 
-- name: Tailscale | logging | Configure dedicated logging
-  ansible.builtin.include_tasks: logging.yml
-  when:
-    - tailscale_state | lower != 'absent'
-    - tailscale_enable_logging | bool
-  tags:
-    - configure
-    - setup
+        - name: Tailscale | install | Install Tailscale package
+          ansible.builtin.import_tasks: install.yml
+          tags:
+            - install
+            - setup
 
-# Justification: Use command module as there is no native Ansible module to retrieve Tailscale status.
-- name: Tailscale | auth | Check current authentication status
-  ansible.builtin.command: tailscale status
-  register: __tailscale_auth_status
-  failed_when: false
-  changed_when: false
-  when:
-    - tailscale_state | lower != 'absent'
-  tags:
-    - configure
-    - setup
+        - name: Tailscale | service | Configure Tailscale service startup
+          ansible.builtin.import_tasks: service.yml
+          tags:
+            - configure
+            - setup
 
-# Justification: Use command module as there is no native Ansible module to authenticate/register a node with the Tailscale control plane.
-# Authentication uses no_log to avoid leaking auth keys
-- name: Tailscale | command | Authenticate with Tailscale network
-  become: true
-  no_log: true
-  ansible.builtin.command: >
-    tailscale up --authkey={{ tailscale_auth_key | quote }} {{ tailscale_extra_args }}
-  register: __tailscale_up_result
-  changed_when: "'Success' in __tailscale_up_result.stdout"
-  failed_when:
-    - __tailscale_up_result.rc != 0
-    - "'already authenticated' not in __tailscale_up_result.stderr"
-  when:
-    - tailscale_state | lower != 'absent'
-    - tailscale_auth_key is defined
-    - tailscale_auth_key | length > 0
-    - not ansible_check_mode
-    - __tailscale_auth_status.rc is not defined or __tailscale_auth_status.rc != 0
-  tags:
-    - configure
-    - setup
+        - name: Tailscale | logging | Configure dedicated logging
+          ansible.builtin.import_tasks: logging.yml
+          when:
+            - tailscale_enable_logging | bool
+          tags:
+            - configure
+            - setup
 
-- name: Tailscale | state | Handle absent state
-  ansible.builtin.include_tasks: remove.yml
+        - name: Tailscale | logging | Remove dedicated logging
+          ansible.builtin.import_tasks: logging_remove.yml
+          when:
+            - not tailscale_enable_logging | bool
+          tags:
+            - configure
+            - setup
+
+        - name: Tailscale | auth | Authenticate with the Tailscale network
+          ansible.builtin.import_tasks: auth.yml
+          tags:
+            - configure
+            - setup
+
+  rescue:
+    - name: Tailscale | error | Collect and report diagnostics
+      ansible.builtin.import_tasks: error_reporting.yml
+      when:
+        - tailscale_enhanced_error_reporting | bool
+      tags:
+        - always
+
+    - name: Tailscale | error | Stop after the failed task
+      ansible.builtin.fail:
+        msg: >-
+          Task '{{ ansible_failed_task.name | default('unknown') }}' failed:
+          {{ ansible_failed_result.msg | default('no error message available') }}
+      tags:
+        - always
+
+- name: Tailscale | remove | Handle absent state
+  ansible.builtin.import_tasks: remove.yml
   when:
     - tailscale_state | lower == 'absent'
   tags:

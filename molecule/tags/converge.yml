@@ -1,0 +1,12 @@
+---
+# Tailscale Molecule — Converge for tags scenario (runs with --tags install).
+
+- name: Molecule | Converge (tags)
+  hosts: all
+
+  vars:
+    tailscale_auth_key: ""
+    tailscale_validate_connectivity: false
+
+  roles:
+    - role: ../../..

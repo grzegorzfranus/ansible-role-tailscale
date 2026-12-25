@@ -1,0 +1,12 @@
+---
+# Tailscale Molecule — Verify tags scenario results.
+
+- name: Molecule | Verify (tags)
+  hosts: all
+  gather_facts: false
+  tags: always
+
+  tasks:
+    - name: Verify | Test that the package was installed with --tags install
+      ansible.builtin.command: "/usr/bin/tailscale version"
+      changed_when: false

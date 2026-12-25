@@ -70,13 +70,3 @@
       timestamp: "{{ ansible_facts['date_time'].iso8601 }}"
   when:
     - tailscale_collect_system_info | bool
-
-- name: Tailscale | install | Handle installation errors
-  ansible.builtin.include_tasks: error_reporting.yml
-  when:
-    - tailscale_enhanced_error_reporting | bool
-    - >-
-      (__tailscale_installation_result is defined and __tailscale_installation_result.failed | default(false)) or
-      (__tailscale_installed_version is defined and __tailscale_installed_version.failed | default(false)) or
-      (not __tailscale_client_binary.stat.exists) or
-      (not __tailscale_daemon_binary.stat.exists)
