@@ -10,6 +10,16 @@
 # Service name — constant across all supported distributions
 __tailscale_service_name: "tailscaled"
 
+# Packages removed on uninstall (Debian-family systems add the keyring package as a dependency)
+__tailscale_packages_to_remove: >-
+  {{ ['tailscale'] + (['tailscale-archive-keyring'] if ansible_facts['os_family'] == 'Debian' else []) }}
+
+# Logrotate options completed with defaults, so a partial tailscale_logrotate_options dictionary is enough
+__tailscale_logrotate_options: >-
+  {{ {'enabled': true, 'frequency': 'weekly', 'rotate_count': 4, 'compress': true, 'notifempty': true,
+      'copytruncate': false, 'dateext': true, 'dateformat': '.%Y-%m-%d', 'olddir': ''}
+     | combine(tailscale_logrotate_options) }}
+
 # Repository configuration — dynamic fallback for unsupported OS variants.
 # OS-specific files (debian_12.yml, ubuntu_24.04.yml, redhat_9.yml, etc.) override these.
 __tailscale_os_repo_key_path: "/usr/share/keyrings/tailscale-archive-keyring.gpg"
@@ -78,7 +88,7 @@ __tailscale_diagnostic_info:
 # Network diagnostic endpoints
 __tailscale_connectivity_endpoints:
   repository: "https://pkgs.tailscale.com"
-  api: "https://api.tailscale.com"
+  control: "https://controlplane.tailscale.com/key?v=100"
   login: "https://login.tailscale.com"
 
 # Log file locations
@@ -86,3 +96,6 @@ __tailscale_log_locations:
   systemd: "/var/log/tailscaled.log"
   journal: "journalctl -u tailscaled"
   syslog: "{{ __tailscale_os_syslog_path | default('/var/log/syslog') }}"
+
+# Error report written on the control node, one file per host and run
+__tailscale_error_report_file: "/tmp/tailscale-role-error-{{ inventory_hostname }}-{{ ansible_facts['date_time'].epoch }}.yaml"

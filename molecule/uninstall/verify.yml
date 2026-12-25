@@ -8,7 +8,7 @@
   tasks:
     # --- Debian uninstall verification ---
     - name: Verify | Check that package is absent (dpkg)
-      ansible.builtin.command: "dpkg -l tailscale"
+      ansible.builtin.command: "dpkg -l tailscale*"
       register: __verify_pkg
       failed_when: false
       changed_when: false
@@ -18,7 +18,7 @@
     - name: Verify | Assert package not present (dpkg)
       ansible.builtin.assert:
         that:
-          - __verify_pkg['rc'] != 0 or ('ii  tailscale' not in __verify_pkg['stdout'])
+          - "'ii  tailscale' not in __verify_pkg['stdout']"
         success_msg: "Tailscale package absent"
         fail_msg: "Tailscale package still present"
       when:

@@ -70,7 +70,7 @@ argument_specs:
         default: true
 
       tailscale_systemctl_start:
-        description: "Service startup behavior for special distributions"
+        description: "Start of the service during the role run: auto (when the service is enabled), true or false"
         type: str
         default: "auto"
 

@@ -77,13 +77,6 @@
   when:
     - ansible_facts['os_family'] == 'Debian'
 
-- name: Tailscale | validate | Detect service startup requirements
-  ansible.builtin.set_fact:
-    __tailscale_detected_immediate_start: >-
-      {%- if tailscale_systemctl_start == 'auto' -%}
-      {%- if ansible_facts['distribution'] == 'Kali' or ansible_facts['os_family'] == 'RedHat' -%}true{%- else -%}false{%- endif -%}
-      {%- else -%}{{ tailscale_systemctl_start | string }}{%- endif -%}
-
 - name: Tailscale | validate | Display detected configuration
   ansible.builtin.debug:
     msg:
@@ -96,6 +89,7 @@
     method: HEAD
     timeout: "{{ tailscale_connectivity_timeout }}"
     validate_certs: true
+  check_mode: false
   register: __tailscale_repo_connectivity
   failed_when: false
   when:
@@ -108,18 +102,20 @@
     method: HEAD
     timeout: "{{ tailscale_connectivity_timeout }}"
     validate_certs: true
+  check_mode: false
   register: __tailscale_repo_connectivity
   failed_when: false
   when:
     - tailscale_validate_connectivity | bool
     - ansible_facts['os_family'] == 'RedHat'
 
-- name: Tailscale | validate | Test connectivity to Tailscale API
+- name: Tailscale | validate | Test connectivity to Tailscale control server
   ansible.builtin.uri:
-    url: "{{ __tailscale_connectivity_endpoints.api }}/api/v2/tailnet"
-    method: HEAD
+    url: "{{ __tailscale_connectivity_endpoints.control }}"
+    method: GET
     timeout: "{{ tailscale_connectivity_timeout }}"
     validate_certs: true
+  check_mode: false
   register: __tailscale_api_connectivity
   failed_when: false
   when:
@@ -133,9 +129,9 @@
     - __tailscale_repo_connectivity is defined
     - (__tailscale_repo_connectivity.status | default(0)) != 200
 
-- name: Tailscale | validate | Warn about API connectivity
+- name: Tailscale | validate | Warn about control server connectivity
   ansible.builtin.debug:
-    msg: "Warning: Cannot reach Tailscale API. Installation can continue."
+    msg: "Warning: Cannot reach the Tailscale control server. Installation can continue, but the node may not be able to log in."
   when:
     - tailscale_validate_connectivity | bool
     - __tailscale_api_connectivity is defined

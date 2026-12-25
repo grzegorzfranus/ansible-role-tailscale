@@ -5,6 +5,7 @@
 # Clean uninstall of Tailscale and all configuration.
 # =============================================================================
 
+# The service does not exist on a host where Tailscale was never installed or is already removed.
 - name: Tailscale | remove | Stop and disable service (systemd)
   become: true
   ansible.builtin.systemd:
@@ -12,23 +13,23 @@
     state: stopped
     enabled: false
     daemon_reload: true
+  register: __tailscale_service_stop
+  failed_when:
+    - __tailscale_service_stop is failed
+    - "'Could not find the requested service' not in (__tailscale_service_stop.msg | default(''))"
   when:
     - ansible_facts['service_mgr'] == 'systemd'
 
-- name: Tailscale | remove | Remove apt repository
-  become: true
-  ansible.builtin.deb822_repository:
-    name: tailscale
-    state: absent
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-
-# Justification: Role versions up to 1.9.1 wrote this file via apt_repository. Removing it guarantees a clean uninstall on upgraded hosts.
-- name: Tailscale | remove | Remove legacy apt sources list
+# The files are removed directly, because deb822_repository needs python3-debian even to remove a repository.
+# Role versions up to 1.9.1 wrote tailscale.list.
+- name: Tailscale | remove | Remove apt repository files
   become: true
   ansible.builtin.file:
-    path: "/etc/apt/sources.list.d/tailscale.list"
+    path: "/etc/apt/sources.list.d/{{ item }}"
     state: absent
+  loop:
+    - "tailscale.sources"
+    - "tailscale.list"
   when:
     - ansible_facts['os_family'] == 'Debian'
 
@@ -57,38 +58,14 @@
   when:
     - ansible_facts['os_family'] == 'RedHat'
 
-- name: Tailscale | remove | Remove tailscale package
+- name: Tailscale | remove | Remove Tailscale packages
   become: true
   ansible.builtin.package:
-    name: tailscale
+    name: "{{ __tailscale_packages_to_remove }}"
     state: absent
 
-- name: Tailscale | remove | Remove rsyslog configuration
-  become: true
-  ansible.builtin.file:
-    path: "/etc/rsyslog.d/{{ tailscale_rsyslog_config_file }}"
-    state: absent
-
-- name: Tailscale | remove | Remove logrotate configuration
-  become: true
-  ansible.builtin.file:
-    path: "/etc/logrotate.d/tailscale"
-    state: absent
-
-- name: Tailscale | remove | Remove systemd logging override
-  become: true
-  ansible.builtin.file:
-    path: "/etc/systemd/system/{{ __tailscale_service_name }}.service.d/logging.conf"
-    state: absent
-  when:
-    - ansible_facts['service_mgr'] == 'systemd'
-
-- name: Tailscale | remove | Reload systemd if needed
-  become: true
-  ansible.builtin.systemd:
-    daemon_reload: true
-  when:
-    - ansible_facts['service_mgr'] == 'systemd'
+- name: Tailscale | remove | Remove dedicated logging
+  ansible.builtin.import_tasks: logging_remove.yml
 
 - name: Tailscale | remove | Optionally remove log directory
   become: true

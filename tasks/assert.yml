@@ -14,7 +14,7 @@
 - name: Tailscale | assert | Validate extra arguments content
   ansible.builtin.assert:
     that:
-      - tailscale_extra_args is match("^[a-zA-Z0-9=._\\-\\s/:\\[\\]]*$") or tailscale_extra_args == ""
+      - tailscale_extra_args is match("^[a-zA-Z0-9=.,_\\-\\s/:\\[\\]]*$") or tailscale_extra_args == ""
     fail_msg: "Invalid extra arguments content '{{ tailscale_extra_args }}'. Must contain only safe characters or be empty"
     success_msg: "Extra arguments are valid"
 
@@ -177,14 +177,14 @@
   ansible.builtin.assert:
     that:
       - tailscale_logrotate_options is mapping
-      - tailscale_logrotate_options.enabled is boolean
-      - tailscale_logrotate_options.frequency in ['hourly', 'daily', 'weekly', 'monthly']
-      - (tailscale_logrotate_options.rotate_count | int) >= 0
-      - tailscale_logrotate_options.compress is boolean
-      - tailscale_logrotate_options.notifempty is boolean
-      - tailscale_logrotate_options.copytruncate is boolean
-      - tailscale_logrotate_options.dateext is boolean
-      - tailscale_logrotate_options.dateformat is string
-      - (tailscale_logrotate_options.olddir == '') or (tailscale_logrotate_options.olddir is match('^/.+'))
+      - __tailscale_logrotate_options.enabled is boolean
+      - __tailscale_logrotate_options.frequency in ['hourly', 'daily', 'weekly', 'monthly']
+      - (__tailscale_logrotate_options.rotate_count | int) >= 0
+      - __tailscale_logrotate_options.compress is boolean
+      - __tailscale_logrotate_options.notifempty is boolean
+      - __tailscale_logrotate_options.copytruncate is boolean
+      - __tailscale_logrotate_options.dateext is boolean
+      - __tailscale_logrotate_options.dateformat is string
+      - (__tailscale_logrotate_options.olddir == '') or (__tailscale_logrotate_options.olddir is match('^/.+'))
     fail_msg: "Invalid logrotate options structure or values"
-    success_msg: "Logrotate options OK (enabled={{ tailscale_logrotate_options.enabled }}, frequency={{ tailscale_logrotate_options.frequency }})"
+    success_msg: "Logrotate options OK (enabled={{ __tailscale_logrotate_options.enabled }}, frequency={{ __tailscale_logrotate_options.frequency }})"

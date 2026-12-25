@@ -18,7 +18,7 @@ This Ansible role installs and configures Tailscale, a modern VPN service that c
 - 🔧 **Flexible Service Control**: Configurable startup behavior and service management
 - 📝 **Advanced Configuration**: Support for exit nodes, subnet routes, and custom hostnames
 - 📁 **Dedicated Logging**: Optional separate log files with rsyslog integration and logrotate
-- 🧪 **Container Testing**: Molecule scenarios `default`, `logging` and `uninstall` run in CI on every supported distribution
+- 🧪 **Container Testing**: Molecule scenarios `default`, `logging`, `tags` and `uninstall` run in CI on every supported distribution
 
 ## 🎯 Architecture
 
@@ -221,7 +221,7 @@ With this configuration, Tailscale logs will be directed to `/var/log/tailscale/
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `tailscale_service_enabled` | Whether the Tailscale service starts automatically on system boot | `true` |
-| `tailscale_systemctl_start` | Service startup behavior: `auto` (detect if immediate start needed), `true` (always start), `false` (never start immediately) | `"auto"` |
+| `tailscale_systemctl_start` | Start of the service during the role run: `auto` (start when `tailscale_service_enabled` is `true`), `true` (always start), `false` (never start). Login with `tailscale_auth_key` needs a running service. | `"auto"` |
 | `tailscale_service_manager` | Service manager detection: `auto` (detect) or `systemd` (force systemd). OpenRC is not supported by this role. | `"auto"` |
 | `tailscale_state` | Overall role behavior: `present` to install, `absent` to uninstall | `"present"` |
 
@@ -261,6 +261,8 @@ With this configuration, Tailscale logs will be directed to `/var/log/tailscale/
 
 #### Logrotate Configuration Dictionary
 
+Options left out of the dictionary keep their default values.
+
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `tailscale_logrotate_options.enabled` | Enable logrotate configuration for Tailscale logs | `true` |
@@ -279,7 +281,7 @@ With this configuration, Tailscale logs will be directed to `/var/log/tailscale/
 |----------|-------|-------------|
 | **Idempotent** | ✅ Yes | Running the role multiple times with the same parameters produces the same result. Authentication is skipped if the node is already authenticated. |
 | **Atomic** | ❌ No | The role can be partially applied. A failure mid-execution may leave the system in an intermediate state (e.g., repository configured but package not installed). Use `tailscale_state: absent` to clean up. |
-| **Check Mode** | ✅ Supported | Most tasks work in check mode. Mutating commands (auth, apt cache) are skipped. |
+| **Check Mode** | ✅ Supported | Works on hosts where Tailscale is installed. On a host without it, only validation and prerequisites are simulated. Login and cache updates are skipped. |
 | **Diff Mode** | ✅ Supported | Template tasks support diff mode for change preview. |
 
 ## 📤 Role Output
@@ -360,7 +362,7 @@ tailscale_validate_connectivity: true
 
 ### Uninstall
 
-To remove Tailscale and its repository/configuration from a host:
+To remove the Tailscale packages, repository and logging configuration from a host:
 
 ```yaml
 ---
@@ -372,6 +374,8 @@ To remove Tailscale and its repository/configuration from a host:
       vars:
         tailscale_state: absent
 ```
+
+The node state in `/var/lib/tailscale` stays on the host, and the node stays in the tailnet until it is removed in the admin console. Running the role with `absent` on a host without Tailscale changes nothing.
 
 ### Roll-back Capabilities
 
@@ -387,17 +391,15 @@ This role **does not** support automatic rollback to a previous Tailscale versio
 
 - Use Ansible Vault for `tailscale_auth_key` and any secrets.
 - Secrets masking: the role masks `--authkey` in `tailscale_extra_args` within error reports.
-- The `tailscale up` task uses `no_log: true` to prevent secret leakage.
+- The auth key is passed to `tailscale up` on standard input, so it does not appear in the process list. The task uses `no_log: true`.
+- When a task fails, the role writes a report to `/tmp/tailscale-role-error-<host>-<time>.yaml` on the control node, readable by its owner only. Set `tailscale_enhanced_error_reporting: false` to turn it off.
 
 ## 🧪 Check mode behavior
 
-- Most informational tasks run in check mode.
+- On a host where Tailscale is not installed, the role stops simulating after the prerequisites: the package, its repository and its service do not exist yet.
+- Connectivity checks run in check mode too, because they only read.
 - Mutating commands (auth, apt/dnf cache updates) are skipped in check mode where appropriate.
 - Authentication is idempotent and skipped if the node is already authenticated.
-
-## 🏷️ Tags usage
-
-- Use `--tags` to run selective parts: `validate`, `repositories`, `install`, `service`, `logging`, `auth`.
 
 ## 🌐 Network resilience
 
@@ -572,6 +574,11 @@ ansible-role-tailscale/
 │   │   ├── converge.yml     # Role execution playbook
 │   │   ├── prepare.yml      # Test preparation tasks
 │   │   └── verify.yml       # Verification tests
+│   ├── tags/                # Run with --tags install
+│   │   ├── molecule.yml     # Test configuration
+│   │   ├── converge.yml     # Role execution playbook
+│   │   ├── prepare.yml      # Test preparation tasks
+│   │   └── verify.yml       # Verification tests
 │   └── uninstall/           # Uninstall scenario
 │       ├── molecule.yml     # Test configuration
 │       ├── converge.yml     # Role execution playbook
@@ -588,6 +595,8 @@ ansible-role-tailscale/
 │   ├── service.yml          # Service management
 │   ├── validate.yml         # System validation and diagnostics
 │   ├── logging.yml          # Dedicated logging configuration
+│   ├── logging_remove.yml   # Removal of the dedicated logging configuration
+│   ├── auth.yml             # Login to the tailnet
 │   ├── error_reporting.yml  # Enhanced error reporting
 │   └── remove.yml           # Role removal tasks
 ├── templates/               # Configuration templates
@@ -615,9 +624,8 @@ ansible-role-tailscale/
 | `init` | Initial environment setup and variable loading |
 | `validate` | Variable validation and system checks |
 | `requirements` | Prerequisite and repository configuration tasks |
-| `install` | Package installation tasks |
-| `configure` | Service and role configuration tasks |
-| `logrotate` | Logrotate-specific configuration tasks |
+| `install` | Prerequisite, repository and package installation tasks |
+| `configure` | Service, logging and login tasks |
 
 ## CI/CD Pipeline
 
@@ -634,7 +642,7 @@ Runs on every pull request to `main` that is not a draft. A new push to the same
    - **Lint** — `yamllint` and `ansible-lint` (`ansible-lint.yml`)
    - **Galaxy Metadata Validation** — verifies `meta/main.yml` schema and requirements (`ansible-meta-validate.yml`)
    - **Security Scanning** — TruffleHog secret detection and Trivy IaC scanning (`ansible-security.yml`)
-   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging` and `uninstall` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12 and Rocky Linux 9 (15 jobs, `ansible-molecule.yml`)
+   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `tags` and `uninstall` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12 and Rocky Linux 9 (20 jobs, `ansible-molecule.yml`)
    - **SBOM** — a CycloneDX SBOM generated by Trivy and uploaded as a workflow artifact (`ansible-sbom.yml`)
 5. **Merge Check Gate** — single status check required by the repository ruleset; fails when any of the jobs above fails or is cancelled
 

@@ -1,0 +1,29 @@
+---
+# =============================================================================
+# Ansible Role: Tailscale - Tasks: Logging Remove
+# =============================================================================
+# Remove the rsyslog, logrotate and systemd files of the dedicated logging.
+# Runs on uninstall and when tailscale_enable_logging is false. Logs are kept.
+# =============================================================================
+
+- name: Tailscale | logging | Remove rsyslog configuration
+  become: true
+  ansible.builtin.file:
+    path: "/etc/rsyslog.d/{{ tailscale_rsyslog_config_file }}"
+    state: absent
+  notify: Tailscale | handlers | Restart rsyslog
+
+- name: Tailscale | logging | Remove logrotate configuration
+  become: true
+  ansible.builtin.file:
+    path: "/etc/logrotate.d/tailscale"
+    state: absent
+
+- name: Tailscale | logging | Remove systemd logging override
+  become: true
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ __tailscale_service_name }}.service.d/logging.conf"
+    state: absent
+  notify: Tailscale | handlers | Reload systemd
+  when:
+    - ansible_facts['service_mgr'] == 'systemd'

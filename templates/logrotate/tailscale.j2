@@ -16,31 +16,31 @@
 # =============================================================================
 
 {{ tailscale_log_file }} {
-    {{ tailscale_logrotate_options.frequency }}
-    rotate {{ tailscale_logrotate_options.rotate_count }}
-    {% if tailscale_logrotate_options.compress %}
+    {{ __tailscale_logrotate_options.frequency }}
+    rotate {{ __tailscale_logrotate_options.rotate_count }}
+    {% if __tailscale_logrotate_options.compress %}
     compress
     delaycompress
     {% endif %}
-    {% if tailscale_logrotate_options.copytruncate %}
+    {% if __tailscale_logrotate_options.copytruncate %}
     copytruncate
     {% endif %}
-    {% if tailscale_logrotate_options.dateext %}
+    {% if __tailscale_logrotate_options.dateext %}
     dateext
-    {% if tailscale_logrotate_options.dateformat %}
-    dateformat {{ tailscale_logrotate_options.dateformat }}
+    {% if __tailscale_logrotate_options.dateformat %}
+    dateformat {{ __tailscale_logrotate_options.dateformat }}
     {% endif %}
     {% endif %}
-    {% if tailscale_logrotate_options.olddir %}
-    olddir {{ tailscale_logrotate_options.olddir }}
+    {% if __tailscale_logrotate_options.olddir %}
+    olddir {{ __tailscale_logrotate_options.olddir }}
     {% endif %}
     create {{ tailscale_log_file_permissions }} {{ __tailscale_os_log_user | default(tailscale_log_user) }} {{ __tailscale_os_log_group | default(tailscale_log_group) }}
     missingok
-    {% if tailscale_logrotate_options.notifempty %}
+    {% if __tailscale_logrotate_options.notifempty %}
     notifempty
     {% endif %}
     sharedscripts
     postrotate
-        /bin/systemctl reload rsyslog.service > /dev/null 2>&1 || true
+        /bin/systemctl kill --signal=HUP rsyslog.service
     endscript
 }

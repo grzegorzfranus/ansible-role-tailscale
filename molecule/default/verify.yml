@@ -140,6 +140,24 @@
       when:
         - ansible_facts['service_mgr'] == 'systemd'
 
+    - name: Verify | Read service state
+      ansible.builtin.systemd:
+        name: tailscaled
+      register: __verify_service
+      check_mode: true
+      when:
+        - ansible_facts['service_mgr'] == 'systemd'
+
+    - name: Verify | Assert service is running and enabled
+      ansible.builtin.assert:
+        that:
+          - __verify_service['status']['ActiveState'] == 'active'
+          - __verify_service['status']['UnitFileState'] == 'enabled'
+        fail_msg: "Tailscale service is not running or not enabled"
+        success_msg: "Tailscale service is running and enabled"
+      when:
+        - ansible_facts['service_mgr'] == 'systemd'
+
     - name: Verify | All checks completed successfully
       ansible.builtin.debug:
         msg: "All Tailscale verification checks passed"
