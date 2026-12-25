@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.9.11...v1.10.0) (2026-12-25)
+
+
+### Features
+
+* support Enterprise Linux 10 ([#66](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/66)) ([#67](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/67)) ([bb9af57](https://github.com/grzegorzfranus/ansible-role-tailscale/commit/bb9af57f1777b56af71ab261869f1913d7b5c039))
+
 ## [1.9.11](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.9.10...v1.9.11) (2026-12-25)
 
 
