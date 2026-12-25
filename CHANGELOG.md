@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.1](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.11.0...v1.11.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* reload the unit before a restart and respect a disabled start ([#76](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/76)) ([#77](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/77)) ([81ec292](https://github.com/grzegorzfranus/ansible-role-tailscale/commit/81ec2927bdb3adf2a06538220b61f955692e0532))
+
 ## [1.11.0](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.10.1...v1.11.0) (2026-12-25)
 
 
