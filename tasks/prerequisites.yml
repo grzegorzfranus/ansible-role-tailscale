@@ -54,10 +54,3 @@
     verbosity: 1
   when:
     - tailscale_collect_system_info | bool
-
-- name: Tailscale | prerequisites | Handle installation errors
-  ansible.builtin.include_tasks: error_reporting.yml
-  when:
-    - tailscale_enhanced_error_reporting | bool
-    - __tailscale_package_install_result is defined
-    - __tailscale_package_install_result.failed | default(false)

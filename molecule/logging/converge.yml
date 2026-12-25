@@ -23,6 +23,9 @@
   vars:
     tailscale_auth_key: ""
     tailscale_enable_logging: true
+    # Partial on purpose: the role fills in the options left out
+    tailscale_logrotate_options:
+      frequency: "daily"
     tailscale_validate_connectivity: false
     tailscale_track: "stable"
 

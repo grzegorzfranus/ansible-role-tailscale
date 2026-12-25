@@ -83,19 +83,19 @@
     name: logrotate
     state: present
   when:
-    - tailscale_logrotate_options.enabled | bool
+    - __tailscale_logrotate_options.enabled | bool
 
 - name: Tailscale | logging | Create logrotate olddir directory
   become: true
   ansible.builtin.file:
-    path: "{{ tailscale_logrotate_options.olddir }}"
+    path: "{{ __tailscale_logrotate_options.olddir }}"
     state: directory
     mode: "{{ tailscale_log_dir_permissions }}"
     owner: "{{ __tailscale_os_log_user | default(tailscale_log_user) }}"
     group: "{{ __tailscale_os_log_group | default(tailscale_log_group) }}"
   when:
-    - tailscale_logrotate_options.enabled | bool
-    - tailscale_logrotate_options.olddir | length > 0
+    - __tailscale_logrotate_options.enabled | bool
+    - __tailscale_logrotate_options.olddir | length > 0
 
 - name: Tailscale | logging | Configure logrotate for Tailscale
   become: true
@@ -108,12 +108,12 @@
     backup: true
     validate: "logrotate -d %s"
   when:
-    - tailscale_logrotate_options.enabled | bool
+    - __tailscale_logrotate_options.enabled | bool
 
 - name: Tailscale | logging | Display logging configuration status
   ansible.builtin.debug:
     msg:
-      - "Logging: {{ tailscale_log_file }} ({{ tailscale_logrotate_options.frequency }})"
+      - "Logging: {{ tailscale_log_file }} ({{ __tailscale_logrotate_options.frequency }})"
     verbosity: 1
   when:
     - tailscale_collect_system_info | bool

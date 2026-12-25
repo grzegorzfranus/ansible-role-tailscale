@@ -96,16 +96,16 @@
 - name: Tailscale | error | Collect network configuration
   ansible.builtin.set_fact:
     __tailscale_network_diagnostics:
-      default_ipv4: "{{ ansible_default_ipv4 | default({}) }}"
-      default_ipv6: "{{ ansible_default_ipv6 | default({}) }}"
-      all_interfaces: "{{ ansible_interfaces | default([]) }}"
-      dns_nameservers: "{{ ansible_dns.nameservers | default([]) }}"
-      dns_search: "{{ ansible_dns.search | default([]) }}"
+      default_ipv4: "{{ ansible_facts['default_ipv4'] | default({}) }}"
+      default_ipv6: "{{ ansible_facts['default_ipv6'] | default({}) }}"
+      all_interfaces: "{{ ansible_facts['interfaces'] | default([]) }}"
+      dns_nameservers: "{{ ansible_facts['dns'].nameservers | default([]) }}"
+      dns_search: "{{ ansible_facts['dns'].search | default([]) }}"
       repository_connectivity: "{{ __tailscale_repo_connectivity.status | default('not_tested') if __tailscale_repo_connectivity is defined else 'not_tested' }}"
       api_connectivity: "{{ __tailscale_api_connectivity.status | default('not_tested') if __tailscale_api_connectivity is defined else 'not_tested' }}"
-      http_proxy: "{{ ansible_env.HTTP_PROXY | default(ansible_env.http_proxy) | default('none') }}"
-      https_proxy: "{{ ansible_env.HTTPS_PROXY | default(ansible_env.https_proxy) | default('none') }}"
-      no_proxy: "{{ ansible_env.NO_PROXY | default(ansible_env.no_proxy) | default('none') }}"
+      http_proxy: "{{ ansible_facts['env'].HTTP_PROXY | default(ansible_facts['env'].http_proxy) | default('none') | regex_replace('://[^@/]+@', '://****@') }}"
+      https_proxy: "{{ ansible_facts['env'].HTTPS_PROXY | default(ansible_facts['env'].https_proxy) | default('none') | regex_replace('://[^@/]+@', '://****@') }}"
+      no_proxy: "{{ ansible_facts['env'].NO_PROXY | default(ansible_facts['env'].no_proxy) | default('none') | regex_replace('://[^@/]+@', '://****@') }}"
   when:
     - tailscale_include_network_info | bool
 
@@ -133,6 +133,7 @@
 
 # Justification: Use command module as there is no native Ansible module to query systemd journal logs.
 - name: Tailscale | error | Collect systemd journal logs
+  become: true
   ansible.builtin.command: "journalctl -u {{ __tailscale_service_name }} --lines={{ tailscale_error_log_lines }} --no-pager"
   register: __tailscale_journal_logs
   failed_when: false
@@ -143,6 +144,7 @@
 
 # Justification: Use command module as there is no native Ansible module to tail system log files.
 - name: Tailscale | error | Collect system logs
+  become: true
   ansible.builtin.command: "tail -n {{ tailscale_error_log_lines }} {{ __tailscale_os_syslog_path | default('/var/log/syslog') }}"
   register: __tailscale_syslog
   failed_when: false
@@ -175,7 +177,7 @@
         service_enabled: "{{ tailscale_service_enabled }}"
         systemctl_start: "{{ tailscale_systemctl_start }}"
         auth_key_provided: "{{ 'yes' if tailscale_auth_key | length > 0 else 'no' }}"
-        extra_args: "{{ (tailscale_extra_args | regex_replace('--authkey[= ]\\S+', '--authkey=****')) if (tailscale_extra_args | length > 0) else '' }}"
+        extra_args: "{{ (tailscale_extra_args | regex_replace('--(auth-?key|client-secret|id-token)[= ]\\S+', '--\\1=****')) if (tailscale_extra_args | length > 0) else '' }}"
       repository:
         existing_repos: "{{ __tailscale_existing_repos.files | default([]) | map(attribute='path') | list }}"
         existing_keys: "{{ __tailscale_existing_keys.files | default([]) | map(attribute='path') | list }}"
@@ -193,13 +195,14 @@
       - "Task: {{ __tailscale_error_report_full.report_info.failed_task }}"
       - "Error: {{ __tailscale_error_report_full.report_info.error_message }}"
       - "System: {{ __tailscale_error_report_full.system.os_info.distribution }} {{ __tailscale_error_report_full.system.os_info.version }}"
-      - "Include this report when contacting support"
+      - "Full report on the control node: {{ __tailscale_error_report_file }}"
 
 - name: Tailscale | error | Save error report to file
   ansible.builtin.copy:
     content: "{{ __tailscale_error_report_full | to_nice_yaml }}"
-    dest: "/tmp/tailscale-role-error-{{ ansible_facts['date_time'].epoch }}.yaml"
-    mode: '0644'
+    dest: "{{ __tailscale_error_report_file }}"
+    mode: '0600'
   delegate_to: localhost
+  become: false
   when:
     - tailscale_enhanced_error_reporting | bool

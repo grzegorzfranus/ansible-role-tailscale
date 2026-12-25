@@ -26,11 +26,23 @@
     tailscale_validate_connectivity: false
 
   tasks:
-    - name: Converge | Install role first to ensure resources exist
+    - name: Converge | Run role in absent state on a clean host
+      ansible.builtin.include_role:
+        name: ../../..
+      vars:
+        tailscale_state: absent
+
+    - name: Converge | Install role to ensure resources exist
       ansible.builtin.include_role:
         name: ../../..
 
     - name: Converge | Run role in absent state
+      ansible.builtin.include_role:
+        name: ../../..
+      vars:
+        tailscale_state: absent
+
+    - name: Converge | Run role in absent state again
       ansible.builtin.include_role:
         name: ../../..
       vars:

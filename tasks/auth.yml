@@ -1,0 +1,43 @@
+---
+# =============================================================================
+# Ansible Role: Tailscale - Tasks: Auth
+# =============================================================================
+# Join the node to the tailnet when it is not logged in yet. The auth key is
+# passed on standard input, so it never appears in the process list.
+# =============================================================================
+
+# Justification: Use command module because no native Ansible module reads the Tailscale login state.
+- name: Tailscale | auth | Check current authentication status
+  ansible.builtin.command:
+    cmd: tailscale status
+  register: __tailscale_auth_status
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+# Justification: Use command module because no native Ansible module joins a node to a tailnet.
+# The result is checked in the next task, because no_log would hide the reason of a failure.
+- name: Tailscale | auth | Authenticate with Tailscale network
+  become: true
+  ansible.builtin.command:
+    cmd: "tailscale up --auth-key=file:/dev/stdin {{ tailscale_extra_args }}"
+    stdin: "{{ tailscale_auth_key }}"
+  register: __tailscale_up_result
+  changed_when: __tailscale_up_result.rc == 0
+  failed_when: false
+  no_log: true
+  when:
+    - tailscale_auth_key | length > 0
+    - not ansible_check_mode
+    - __tailscale_auth_status.rc != 0
+
+- name: Tailscale | auth | Verify authentication result
+  ansible.builtin.assert:
+    that:
+      - __tailscale_up_result.rc == 0
+    fail_msg: >-
+      'tailscale up' failed:
+      {{ __tailscale_up_result.stderr | default('no error output') | replace(tailscale_auth_key, '****') }}
+    success_msg: "Node authenticated with the Tailscale network"
+  when:
+    - __tailscale_up_result is not skipped

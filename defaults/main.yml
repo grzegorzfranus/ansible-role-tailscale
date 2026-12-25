@@ -36,6 +36,7 @@ tailscale_auth_key: ""
 #  - Set hostname: "--hostname=myserver"
 #  - Advertise as exit node: "--advertise-exit-node"
 #  - Accept subnet routes: "--accept-routes"
+#  - Advertise subnets: "--advertise-routes=192.0.2.0/24,198.51.100.0/24"
 #  - Disable key expiry: "--accept-routes --accept-dns --ssh"
 tailscale_extra_args: ""
 
@@ -77,10 +78,10 @@ tailscale_state: "present"
 # Set to true to enable service at boot, false to disable automatic startup
 tailscale_service_enabled: true
 
-# Service startup behavior for special distributions
-# auto: Automatically detect if immediate start is needed (recommended)
-# true: Always start service immediately after installation
-# false: Never start service immediately (only enable for boot)
+# Start of the service during the role run
+# auto: Start when tailscale_service_enabled is true (recommended)
+# true: Always start, also when the service is not enabled at boot
+# false: Never start (login with tailscale_auth_key needs a running service)
 tailscale_systemctl_start: "auto"
 
 # Service management method detection
@@ -161,7 +162,7 @@ tailscale_syslog_identifier: "tailscaled"
 # RSyslog configuration file name
 tailscale_rsyslog_config_file: "49-tailscale.conf"
 
-# Logrotate configuration
+# Logrotate configuration (options left out keep the values below)
 tailscale_logrotate_options:
   enabled: true                    # Enable logrotate configuration for Tailscale logs
   frequency: "weekly"              # Log rotation frequency (hourly, daily, weekly, monthly)
