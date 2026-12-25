@@ -3,7 +3,7 @@
 # Ansible Role: Tailscale - Tasks: Main
 # =============================================================================
 # Orchestrates role execution in order.
-# Flow: include_vars → assert → validate → prerequisites → repository → install → service → logging → auth → remove
+# Flow: include_vars → assert → validate → prerequisites → repository → install → service → logging → forwarding → auth → settings → remove
 # Task files are imported statically, so the tags set here reach the tasks inside them.
 # =============================================================================
 
@@ -107,8 +107,24 @@
             - configure
             - setup
 
+        - name: Tailscale | forwarding | Configure IP forwarding
+          ansible.builtin.import_tasks: forwarding.yml
+          tags:
+            - configure
+            - setup
+
         - name: Tailscale | auth | Authenticate with the Tailscale network
           ansible.builtin.import_tasks: auth.yml
+          tags:
+            - configure
+            - setup
+
+        - name: Tailscale | settings | Configure node settings
+          ansible.builtin.import_tasks: settings.yml
+          when:
+            - __tailscale_node_settings | length > 0
+            # Without a login Tailscale forgets changed settings when the service restarts
+            - __tailscale_auth_status.rc == 0 or __tailscale_up_result is changed
           tags:
             - configure
             - setup

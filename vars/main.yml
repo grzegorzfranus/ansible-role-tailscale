@@ -16,9 +16,40 @@ __tailscale_start_service: >-
      if (tailscale_systemctl_start | string | lower) == 'auto'
      else (tailscale_systemctl_start | bool) }}
 
-# Packages removed on uninstall (the keyring package is a dependency on Debian-family systems)
-__tailscale_packages_to_remove: >-
-  {{ ['tailscale'] + (['tailscale-archive-keyring'] if ansible_facts['os_family'] == 'Debian' else []) }}
+# --- Node settings ---
+
+# Managed settings as flag names of 'tailscale set' and 'tailscale up' with their values
+__tailscale_node_settings: >-
+  {{ {'hostname': tailscale_hostname,
+      'accept-dns': tailscale_accept_dns,
+      'accept-routes': tailscale_accept_routes,
+      'advertise-routes': none if tailscale_advertise_routes is none else tailscale_advertise_routes | join(','),
+      'advertise-exit-node': tailscale_advertise_exit_node,
+      'ssh': tailscale_ssh,
+      'shields-up': tailscale_shields_up}
+     | dict2items | rejectattr('value', 'none') | items2dict }}
+
+# Arguments of 'tailscale up' without the auth key; tailscale_extra_args comes last
+__tailscale_login_args: >-
+  --timeout={{ tailscale_login_timeout }}s
+  {% if tailscale_login_server | length > 0 %}--login-server={{ tailscale_login_server }}{% endif %}
+  {% if tailscale_advertise_tags | length > 0 %}--advertise-tags={{ tailscale_advertise_tags | join(',') }}{% endif %}
+  {% for item in __tailscale_node_settings | dict2items %}
+  --{{ item.key }}={{ item.value | lower if item.value is boolean else item.value }}
+  {% endfor %}
+  {{ tailscale_extra_args }}
+
+# Kernel settings for forwarding, separate from files an administrator may have created
+__tailscale_sysctl_path: "/etc/sysctl.d/99-tailscale-forwarding.conf"
+
+# Environment file of the tailscaled service, installed by the package
+__tailscale_daemon_config_path: "/etc/default/tailscaled"
+
+# Directories and files with the state of the node
+__tailscale_state_paths:
+  - "/var/lib/tailscale"
+  - "/var/cache/tailscale"
+  - "{{ __tailscale_daemon_config_path }}"
 
 # --- Validation ---
 

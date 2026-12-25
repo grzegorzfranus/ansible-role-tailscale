@@ -1,0 +1,11 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+{{ ansible_managed | comment }}
+
+# =============================================================================
+# Tailscale - Kernel Forwarding
+# =============================================================================
+# Lets this host forward packets as a subnet router or an exit node.
+# =============================================================================
+
+net.ipv4.ip_forward = 1
+net.ipv6.conf.all.forwarding = 1

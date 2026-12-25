@@ -2,8 +2,31 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Service
 # =============================================================================
-# Enables the tailscaled service at boot and starts it, so the node can log in.
+# Sets the options of the tailscaled daemon, enables the service at boot and
+# starts it, so the node can log in.
 # =============================================================================
+
+- name: Tailscale | service | Configure daemon port and flags
+  become: true
+  ansible.builtin.lineinfile:
+    path: "{{ __tailscale_daemon_config_path }}"
+    regexp: "^{{ item.name }}="
+    line: '{{ item.name }}="{{ item.value }}"'
+    state: present
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - name: PORT
+      value: "{{ tailscale_port }}"
+    - name: FLAGS
+      value: "{{ tailscale_daemon_flags }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Tailscale | handlers | Restart Tailscale service
+  when:
+    - item.value is not none
 
 - name: Tailscale | service | Configure service start at boot
   become: true

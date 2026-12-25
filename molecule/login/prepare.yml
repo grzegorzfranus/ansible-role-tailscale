@@ -1,0 +1,157 @@
+---
+# Tailscale Molecule — Prepare target for login scenario.
+
+- name: Molecule | Prepare (login)
+  hosts: all
+  gather_facts: true
+
+  tasks:
+    - name: Prepare | Fix /etc/shadow permissions
+      ansible.builtin.file:
+        path: /etc/shadow
+        mode: '0400'
+
+    - name: Prepare | Ensure required directories exist (Debian)
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      loop:
+        - /usr/share/keyrings
+        - /etc/apt/sources.list.d
+      when:
+        - ansible_facts['os_family'] == "Debian"
+
+    - name: Prepare | Ensure required directories exist (RedHat)
+      ansible.builtin.file:
+        path: /etc/yum.repos.d
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+      when:
+        - ansible_facts['os_family'] == "RedHat"
+
+    - name: Prepare | Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 600
+      changed_when: false
+      when:
+        - ansible_facts['os_family'] == "Debian"
+
+    - name: Prepare | Update dnf cache
+      ansible.builtin.dnf:
+        update_cache: true
+      changed_when: false
+      when:
+        - ansible_facts['os_family'] == "RedHat"
+
+    - name: Prepare | Wait for systemd to complete initialization
+      ansible.builtin.systemd:
+        name: multi-user.target
+        state: started
+      register: systemctl_status
+      until: true
+      retries: 30
+      delay: 5
+      when:
+        - ansible_facts['service_mgr'] == 'systemd'
+      changed_when: false
+      failed_when: false
+
+    # --- Local control server (Headscale), so the login needs no Tailscale account ---
+    - name: Prepare | Download Headscale
+      ansible.builtin.get_url:
+        url: "https://github.com/juanfont/headscale/releases/download/v0.29.9/headscale_0.29.9_linux_{{ __arch }}"
+        dest: /usr/local/bin/headscale
+        checksum: "sha256:{{ __checksums[__arch] }}"
+        mode: '0755'
+      vars:
+        __arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
+        __checksums:
+          amd64: b40becb5d94675a05fa7ec11a5ccd0c5c92ecaf03aee80afd3b0c05ef1cfe746
+          arm64: 06a6bd3a64847786bac16c1ee27a9fbd77e9bdeae2341c53b076e32acf30cea9
+      register: __headscale_download
+      until: __headscale_download is succeeded
+      retries: 3
+      delay: 5
+
+    - name: Prepare | Create Headscale directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - /etc/headscale
+        - /var/lib/headscale
+
+    - name: Prepare | Configure Headscale
+      ansible.builtin.copy:
+        content: |
+          server_url: http://127.0.0.1:8080
+          listen_addr: 127.0.0.1:8080
+          metrics_listen_addr: 127.0.0.1:9090
+          grpc_listen_addr: 127.0.0.1:50443
+          noise:
+            private_key_path: /var/lib/headscale/noise_private.key
+          prefixes:
+            v4: 100.64.0.0/10
+            v6: fd7a:115c:a1e0::/48
+            allocation: sequential
+          derp:
+            server:
+              enabled: false
+            urls:
+              - https://controlplane.tailscale.com/derpmap/default
+            auto_update_enabled: false
+          disable_check_updates: true
+          database:
+            type: sqlite
+            sqlite:
+              path: /var/lib/headscale/db.sqlite
+          dns:
+            magic_dns: false
+            base_domain: molecule.test
+            override_local_dns: false
+            nameservers:
+              global: []
+          unix_socket: /var/lib/headscale/headscale.sock
+        dest: /etc/headscale/config.yaml
+        mode: '0644'
+
+    - name: Prepare | Create Headscale service
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Headscale control server for Molecule
+
+          [Service]
+          ExecStart=/usr/local/bin/headscale serve
+          Restart=on-failure
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/headscale.service
+        mode: '0644'
+
+    - name: Prepare | Start Headscale
+      ansible.builtin.systemd:
+        name: headscale
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Prepare | Create Headscale user
+      ansible.builtin.command: "headscale users create molecule"
+      register: __headscale_user
+      until: __headscale_user['rc'] == 0
+      retries: 10
+      delay: 2
+      changed_when: true
+
+    - name: Prepare | Create auth key
+      ansible.builtin.shell: "headscale preauthkeys create --user 1 --expiration 1h | tail -n 1 > /root/molecule-auth-key"
+      changed_when: true

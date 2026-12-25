@@ -2,9 +2,21 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Remove
 # =============================================================================
-# Removes the service, packages, repository and logging configuration. The node
-# state in /var/lib/tailscale stays on the host.
+# Removes the service, packages, repository, logging and forwarding configuration.
+# The node state stays on the host unless tailscale_remove_state is true.
 # =============================================================================
+
+# Justification: Use command module because no native Ansible module logs a Tailscale node out.
+# The time limit covers a host without a connection to the control server.
+- name: Tailscale | remove | Log the node out
+  become: true
+  ansible.builtin.command:
+    cmd: timeout 30 tailscale logout
+  register: __tailscale_logout_result
+  changed_when: __tailscale_logout_result.rc == 0
+  failed_when: false
+  when:
+    - tailscale_remove_state | bool
 
 # The service does not exist on a host where Tailscale was never installed or is already removed.
 - name: Tailscale | remove | Stop and disable service (systemd)
@@ -59,11 +71,26 @@
   when:
     - ansible_facts['os_family'] == 'RedHat'
 
-- name: Tailscale | remove | Remove Tailscale packages
+# Purge also forgets the configuration files. Without it APT would not create /etc/default/tailscaled again
+# on a new installation, and the service would not start.
+- name: Tailscale | remove | Remove Tailscale packages (Debian)
   become: true
-  ansible.builtin.package:
-    name: "{{ __tailscale_packages_to_remove }}"
+  ansible.builtin.apt:
+    name:
+      - tailscale
+      - tailscale-archive-keyring
     state: absent
+    purge: "{{ tailscale_remove_state }}"
+  when:
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Tailscale | remove | Remove Tailscale package (RedHat)
+  become: true
+  ansible.builtin.dnf:
+    name: tailscale
+    state: absent
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
 
 - name: Tailscale | remove | Remove dedicated logging
   ansible.builtin.import_tasks: logging_remove.yml
@@ -75,3 +102,18 @@
     state: absent
   when:
     - tailscale_enable_logging | bool
+
+- name: Tailscale | remove | Remove kernel forwarding configuration
+  become: true
+  ansible.builtin.file:
+    path: "{{ __tailscale_sysctl_path }}"
+    state: absent
+
+- name: Tailscale | remove | Remove node state
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ __tailscale_state_paths }}"
+  when:
+    - tailscale_remove_state | bool

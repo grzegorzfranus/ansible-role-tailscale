@@ -36,13 +36,26 @@
       ansible.builtin.include_role:
         name: ../../..
 
-    - name: Converge | Run role in absent state
+    - name: Converge | Run role in absent state and remove the node state
       ansible.builtin.include_role:
         name: ../../..
       vars:
         tailscale_state: absent
+        tailscale_remove_state: true
 
-    - name: Converge | Run role in absent state again
+    # The service must start again after a complete removal
+    - name: Converge | Install role again
+      ansible.builtin.include_role:
+        name: ../../..
+
+    - name: Converge | Run role in absent state and remove the node state again
+      ansible.builtin.include_role:
+        name: ../../..
+      vars:
+        tailscale_state: absent
+        tailscale_remove_state: true
+
+    - name: Converge | Run role in absent state on the cleaned host
       ansible.builtin.include_role:
         name: ../../..
       vars:

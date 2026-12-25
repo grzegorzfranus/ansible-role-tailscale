@@ -85,7 +85,7 @@ jobs:
     uses: grzegorzfranus/github-workflows/.github/workflows/ansible-ci.yml@main
     with:
       molecule-distros: '["ubuntu2604", "ubuntu2404", "debian13", "debian12", "rockylinux10", "rockylinux9"]'
-      molecule-scenarios: '["default", "logging", "tags", "uninstall"]'
+      molecule-scenarios: '["default", "logging", "login", "tags", "uninstall"]'
 
   merge-check:
     name: "Merge Check Gate"

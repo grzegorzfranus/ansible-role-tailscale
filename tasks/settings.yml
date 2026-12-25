@@ -1,0 +1,44 @@
+---
+# =============================================================================
+# Ansible Role: Tailscale - Tasks: Settings
+# =============================================================================
+# Compares the managed node settings with the current ones and changes only the
+# differences. Runs only on a node that is logged in.
+# =============================================================================
+
+# Justification: Use command module because no native Ansible module reads the settings of a Tailscale node.
+- name: Tailscale | settings | Read current node settings
+  become: true
+  ansible.builtin.command:
+    cmd: tailscale get --json
+  register: __tailscale_current_settings
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Tailscale | settings | Verify that settings can be managed
+  ansible.builtin.assert:
+    that:
+      - __tailscale_current_settings.rc == 0
+    fail_msg: >-
+      Cannot read the node settings. This needs a running tailscaled and Tailscale 1.100 or newer
+      (see tailscale_version). Output: {{ __tailscale_current_settings.stderr | default('none', true) }}
+    success_msg: "Node settings read"
+
+# Justification: Use command module because no native Ansible module changes the settings of a Tailscale node.
+- name: Tailscale | settings | Apply changed node settings
+  become: true
+  ansible.builtin.command:
+    cmd: "tailscale set {{ __tailscale_settings_diff }}"
+  vars:
+    __tailscale_current: "{{ __tailscale_current_settings.stdout | from_json }}"
+    # Routes are compared without their order, Tailscale returns them sorted
+    __tailscale_settings_diff: >-
+      {% for item in __tailscale_node_settings | dict2items
+         if (__tailscale_current[item.key] | string | split(',') | sort) != (item.value | string | split(',') | sort) %}
+      --{{ item.key }}={{ item.value | lower if item.value is boolean else item.value }}
+      {% endfor %}
+  changed_when: true
+  when:
+    # Without a difference the template is empty, which Ansible turns into null
+    - __tailscale_settings_diff | default('', true) | trim | length > 0

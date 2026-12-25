@@ -4,7 +4,7 @@ argument_specs:
     short_description: "Install and configure Tailscale"
     description:
       - "Installs Tailscale from the official package repository and manages the tailscaled service."
-      - "Logs the node in with an auth key, configures optional dedicated logging, and supports uninstall."
+      - "Logs the node in with an auth key, keeps its settings as configured, and supports uninstall."
       - "Supports Ubuntu 24.04 and 26.04, Debian 12 and 13, EL 9 and EL 10 (RHEL, Rocky Linux, AlmaLinux, CentOS Stream)."
     author: "Grzegorz Franus"
 
@@ -17,6 +17,22 @@ argument_specs:
         type: str
         default: ""
         no_log: true
+
+      tailscale_advertise_tags:
+        description: "Tags requested for the node, used only when the node logs in"
+        type: list
+        elements: str
+        default: []
+
+      tailscale_login_server:
+        description: "URL of a self-hosted control server such as Headscale (empty = Tailscale)"
+        type: str
+        default: ""
+
+      tailscale_login_timeout:
+        description: "Time limit for the login in seconds (0 = wait without a limit)"
+        type: int
+        default: 60
 
       tailscale_extra_args:
         description: "Additional arguments for the 'tailscale up' command, used only when the node logs in"
@@ -34,6 +50,11 @@ argument_specs:
           - present
           - absent
 
+      tailscale_version:
+        description: "Version of the Tailscale package: empty (install once), latest, or an exact version"
+        type: str
+        default: ""
+
       tailscale_track:
         description: "Release track of the package repository"
         type: str
@@ -48,8 +69,50 @@ argument_specs:
         elements: str
         default: []
 
+      tailscale_remove_state:
+        description: "Log the node out and delete its state when tailscale_state is absent"
+        type: bool
+        default: false
+
       # -----------------------------------------------------------------
-      # 3. Service
+      # 3. Node Settings
+      # -----------------------------------------------------------------
+      tailscale_hostname:
+        description: "Name of the node in the tailnet (unset = not managed)"
+        type: str
+
+      tailscale_accept_dns:
+        description: "Use the DNS settings of the tailnet (unset = not managed)"
+        type: bool
+
+      tailscale_accept_routes:
+        description: "Use subnet routes advertised by other nodes (unset = not managed)"
+        type: bool
+
+      tailscale_advertise_routes:
+        description: "Subnets this node makes reachable for the tailnet (unset = not managed)"
+        type: list
+        elements: str
+
+      tailscale_advertise_exit_node:
+        description: "Offer this node as an exit node for internet traffic (unset = not managed)"
+        type: bool
+
+      tailscale_ssh:
+        description: "Run the Tailscale SSH server (unset = not managed)"
+        type: bool
+
+      tailscale_shields_up:
+        description: "Block incoming connections from the tailnet (unset = not managed)"
+        type: bool
+
+      tailscale_enable_forwarding:
+        description: "Enable IPv4 and IPv6 forwarding in the kernel"
+        type: bool
+        default: false
+
+      # -----------------------------------------------------------------
+      # 4. Service
       # -----------------------------------------------------------------
       tailscale_service_enabled:
         description: "Enable automatic service start on system boot"
@@ -61,8 +124,16 @@ argument_specs:
         type: str
         default: "auto"
 
+      tailscale_port:
+        description: "UDP port of tailscaled for direct connections (unset = not managed)"
+        type: int
+
+      tailscale_daemon_flags:
+        description: "Additional flags of the tailscaled daemon (unset = not managed)"
+        type: str
+
       # -----------------------------------------------------------------
-      # 4. System Validation
+      # 5. System Validation
       # -----------------------------------------------------------------
       tailscale_validate_system:
         description: "Enable the checks of the host before the installation"
@@ -85,7 +156,7 @@ argument_specs:
         default: 10
 
       # -----------------------------------------------------------------
-      # 5. Error Reporting
+      # 6. Error Reporting
       # -----------------------------------------------------------------
       tailscale_enhanced_error_reporting:
         description: "Write a report to the control node when an installation task fails"
@@ -113,7 +184,7 @@ argument_specs:
         default: 50
 
       # -----------------------------------------------------------------
-      # 6. Logging
+      # 7. Logging
       # -----------------------------------------------------------------
       tailscale_enable_logging:
         description: "Write Tailscale messages to a dedicated log file (rsyslog and logrotate)"
