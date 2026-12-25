@@ -2,7 +2,8 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Remove
 # =============================================================================
-# Clean uninstall of Tailscale and all configuration.
+# Removes the service, packages, repository and logging configuration. The node
+# state in /var/lib/tailscale stays on the host.
 # =============================================================================
 
 # The service does not exist on a host where Tailscale was never installed or is already removed.
@@ -67,7 +68,7 @@
 - name: Tailscale | remove | Remove dedicated logging
   ansible.builtin.import_tasks: logging_remove.yml
 
-- name: Tailscale | remove | Optionally remove log directory
+- name: Tailscale | remove | Remove log directory
   become: true
   ansible.builtin.file:
     path: "{{ tailscale_log_dir }}"

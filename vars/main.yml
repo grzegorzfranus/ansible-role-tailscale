@@ -2,100 +2,53 @@
 # =============================================================================
 # Ansible Role: Tailscale - Internal Variables
 # =============================================================================
-# Internal constants and computed values.
+# Common variables shared across all distributions. Values that differ between
+# systems live in debian.yml, ubuntu.yml and redhat.yml.
 # These are NOT user-overridable. All use double-underscore prefix per CoP §3.1.4.
 # =============================================================================
 
-
-# Service name — constant across all supported distributions
+# Name of the systemd service, the same on every supported distribution
 __tailscale_service_name: "tailscaled"
 
-# Packages removed on uninstall (Debian-family systems add the keyring package as a dependency)
+# Whether the service is started during the role run (see tailscale_systemctl_start)
+__tailscale_start_service: >-
+  {{ (tailscale_service_enabled | bool)
+     if (tailscale_systemctl_start | string | lower) == 'auto'
+     else (tailscale_systemctl_start | bool) }}
+
+# Packages removed on uninstall (the keyring package is a dependency on Debian-family systems)
 __tailscale_packages_to_remove: >-
   {{ ['tailscale'] + (['tailscale-archive-keyring'] if ansible_facts['os_family'] == 'Debian' else []) }}
+
+# --- Validation ---
+
+# Architectures with a Tailscale package
+__tailscale_supported_architectures:
+  - "x86_64"
+  - "aarch64"
+  - "armv7l"
+
+# Package managers the role can configure
+__tailscale_supported_package_managers:
+  - "apt"
+  - "dnf"
+
+# Public key endpoint of the Tailscale control server, readable without a login
+__tailscale_control_url: "https://controlplane.tailscale.com/key?v=100"
+
+# --- Error reporting ---
+
+# Error report written on the control node, one file per host and run
+__tailscale_error_report_file: "/tmp/tailscale-role-error-{{ inventory_hostname }}-{{ ansible_facts['date_time'].epoch }}.yaml"
+
+# --- Logging ---
+
+# Owner and group of the log files: the user's choice or the default of the distribution
+__tailscale_log_user: "{{ tailscale_log_user | default(__tailscale_os_log_user, true) }}"
+__tailscale_log_group: "{{ tailscale_log_group | default(__tailscale_os_log_group, true) }}"
 
 # Logrotate options completed with defaults, so a partial tailscale_logrotate_options dictionary is enough
 __tailscale_logrotate_options: >-
   {{ {'enabled': true, 'frequency': 'weekly', 'rotate_count': 4, 'compress': true, 'notifempty': true,
       'copytruncate': false, 'dateext': true, 'dateformat': '.%Y-%m-%d', 'olddir': ''}
      | combine(tailscale_logrotate_options) }}
-
-# Repository configuration — dynamic fallback for unsupported OS variants.
-# OS-specific files (debian_12.yml, ubuntu_24.04.yml, redhat_9.yml, etc.) override these.
-__tailscale_os_repo_key_path: "/usr/share/keyrings/tailscale-archive-keyring.gpg"
-
-# RedHat-family repo URL (overridden by OS-specific vars files)
-__tailscale_os_repo_url: ""
-
-__tailscale_os_repo_key_url: >-
-  https://pkgs.tailscale.com/{{ tailscale_track }}/{{ ansible_facts['distribution'] | lower }}/{{-
-  __tailscale_version_codename | default(ansible_facts['distribution_release']) }}.{%-
-  if (__tailscale_detected_key_method | default('keyring')) == 'keyring' -%}
-  noarmor.gpg{%- else -%} asc{%- endif -%}
-
-__tailscale_os_repo_list_url: >-
-  https://pkgs.tailscale.com/{{ tailscale_track }}/{{ ansible_facts['distribution'] | lower }}/{{-
-  __tailscale_version_codename | default(ansible_facts['distribution_release']) }}.{%-
-  if (__tailscale_detected_key_method | default('keyring')) == 'keyring' -%}
-  tailscale-keyring.list{%- else -%} list{%- endif -%}
-
-# OS-specific prerequisite packages fallback (empty — user's defaults/main.yml are used)
-__tailscale_os_prerequisites: []
-
-# OS-specific logging defaults (overridden by redhat_9.yml and redhat_10.yml)
-__tailscale_os_log_user: "{{ tailscale_log_user }}"
-__tailscale_os_log_group: "{{ tailscale_log_group }}"
-__tailscale_os_syslog_path: "/var/log/syslog"
-
-# Smart detection defaults (populated by validate tasks at runtime)
-__tailscale_detected_key_method: "{{ tailscale_apt_key_type }}"
-__tailscale_detected_immediate_start: "{{ tailscale_systemctl_start }}"
-__tailscale_version_codename: "{{ ansible_facts['distribution_release'] }}"
-
-# System detection
-__tailscale_system_detection:
-  os_family: "{{ ansible_facts['os_family'] }}"
-  distribution: "{{ ansible_facts['distribution'] }}"
-  version: "{{ ansible_facts['distribution_version'] }}"
-  major_version: "{{ ansible_facts['distribution_major_version'] }}"
-  codename: "{{ ansible_facts['distribution_release'] }}"
-  architecture: "{{ ansible_facts['architecture'] }}"
-  kernel: "{{ ansible_facts['kernel'] }}"
-  package_manager: "{{ ansible_facts['pkg_mgr'] }}"
-  service_manager: "{{ ansible_facts['service_mgr'] }}"
-
-# Supported architectures
-__tailscale_supported_architectures:
-  - "x86_64"
-  - "aarch64"
-  - "armv7l"
-  - "arm64"
-
-# Supported package managers
-__tailscale_supported_package_managers:
-  - "apt"
-  - "dnf"
-
-# Diagnostic info for error reporting
-__tailscale_diagnostic_info:
-  role_version: "1.5.0"
-  execution_timestamp: "{{ ansible_facts['date_time'].iso8601 }}"
-  ansible_version: "{{ ansible_version.full }}"
-  target_host: "{{ inventory_hostname }}"
-  connection_type: "{{ ansible_connection }}"
-  python_version: "{{ ansible_facts['python_version'] }}"
-
-# Network diagnostic endpoints
-__tailscale_connectivity_endpoints:
-  repository: "https://pkgs.tailscale.com"
-  control: "https://controlplane.tailscale.com/key?v=100"
-  login: "https://login.tailscale.com"
-
-# Log file locations
-__tailscale_log_locations:
-  systemd: "/var/log/tailscaled.log"
-  journal: "journalctl -u tailscaled"
-  syslog: "{{ __tailscale_os_syslog_path | default('/var/log/syslog') }}"
-
-# Error report written on the control node, one file per host and run
-__tailscale_error_report_file: "/tmp/tailscale-role-error-{{ inventory_hostname }}-{{ ansible_facts['date_time'].epoch }}.yaml"

@@ -2,7 +2,7 @@
 # =============================================================================
 # Ansible Role: Tailscale - Handlers
 # =============================================================================
-# Service management operations triggered by tasks.
+# Service management operations triggered by tasks via notify directives.
 # =============================================================================
 
 - name: Tailscale | handlers | Restart Tailscale service

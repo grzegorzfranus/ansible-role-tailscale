@@ -1,0 +1,22 @@
+---
+# =============================================================================
+# Ansible Role: Tailscale - RedHat Family Variables
+# =============================================================================
+# Variables shared by every supported EL release. The major version comes from facts.
+# These are NOT user-overridable. All use double-underscore prefix per CoP §3.1.4.
+# =============================================================================
+
+# Repository signing key
+__tailscale_os_repo_key_url: >-
+  https://pkgs.tailscale.com/{{ tailscale_track }}/rhel/{{ ansible_facts['distribution_major_version'] }}/repo.gpg
+
+# Packages the role itself needs: rpm_key reads the signing key with gpg
+__tailscale_os_prerequisites:
+  - gnupg2
+
+# Default owner of the log files (rsyslog runs as root on EL)
+__tailscale_os_log_user: "root"
+__tailscale_os_log_group: "root"
+
+# System log included in error reports
+__tailscale_os_syslog_path: "/var/log/messages"

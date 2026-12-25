@@ -2,112 +2,21 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Error Reporting
 # =============================================================================
-# Comprehensive diagnostic collection for troubleshooting.
+# Runs only after a failed installation task. Collects the state of the host and
+# writes a report to the control node. Secrets are masked.
 # =============================================================================
 
-- name: Tailscale | error | Collect current error context
-  ansible.builtin.set_fact:
-    __tailscale_error_report:
-      report_timestamp: "{{ ansible_facts['date_time'].iso8601 }}"
-      role_version: "{{ __tailscale_diagnostic_info.role_version }}"
-      failed_task: "{{ ansible_failed_task.name | default('Unknown task') }}"
-      error_message: "{{ ansible_failed_result.msg | default('No error message available') }}"
-      playbook_dir: "{{ playbook_dir | default('unknown') }}"
-      inventory_hostname: "{{ inventory_hostname }}"
-
-- name: Tailscale | error | Collect comprehensive system diagnostics
-  ansible.builtin.set_fact:
-    __tailscale_system_diagnostics:
-      os_info:
-        distribution: "{{ ansible_facts['distribution'] }}"
-        version: "{{ ansible_facts['distribution_version'] }}"
-        codename: "{{ ansible_facts['distribution_release'] }}"
-        major_version: "{{ ansible_facts['distribution_major_version'] }}"
-        os_family: "{{ ansible_facts['os_family'] }}"
-        kernel: "{{ ansible_facts['kernel'] }}"
-        architecture: "{{ ansible_facts['architecture'] }}"
-      hardware_info:
-        memory_total_mb: "{{ ansible_facts['memtotal_mb'] | default('unknown') }}"
-        memory_free_mb: "{{ ansible_facts['memfree_mb'] | default('unknown') }}"
-        cpu_cores: "{{ ansible_facts['processor_vcpus'] | default('unknown') }}"
-        cpu_model: "{{ ansible_facts['processor'][2] | default('unknown') }}"
-        virtualization_type: "{{ ansible_facts['virtualization_type'] | default('physical') }}"
-        virtualization_role: "{{ ansible_facts['virtualization_role'] | default('host') }}"
-      system_config:
-        hostname: "{{ ansible_facts['hostname'] }}"
-        fqdn: "{{ ansible_facts['fqdn'] }}"
-        timezone: "{{ ansible_facts['date_time'].tz }}"
-        uptime_seconds: "{{ ansible_facts['uptime_seconds'] | default('unknown') }}"
-        selinux_status: "{{ ansible_facts['selinux'].status | default('unknown') }}"
-        python_version: "{{ ansible_facts['python_version'] }}"
-      detected_config:
-        key_method: "{{ __tailscale_detected_key_method | default('not_detected') }}"
-        immediate_start: "{{ __tailscale_detected_immediate_start | default('not_detected') }}"
-
-- name: Tailscale | error | Collect package manager information
-  ansible.builtin.set_fact:
-    __tailscale_package_diagnostics:
-      package_manager: "{{ ansible_facts['pkg_mgr'] }}"
-      package_manager_available: "{{ __tailscale_pkg_mgr_check.rc == 0 if __tailscale_pkg_mgr_check is defined else 'unknown' }}"
-      prerequisites_status: "{{ __tailscale_pkg_test.changed if __tailscale_pkg_test is defined else 'unknown' }}"
-  when:
-    - tailscale_include_package_info | bool
-
-- name: Tailscale | error | Check current repository configuration (Debian)
+- name: Tailscale | error | Find Tailscale repository files
   ansible.builtin.find:
-    paths: "/etc/apt/sources.list.d"
+    paths:
+      - /etc/apt/sources.list.d
+      - /usr/share/keyrings
+      - /etc/yum.repos.d
     patterns: "*tailscale*"
-  register: __tailscale_existing_repos
+  register: __tailscale_repository_files
   failed_when: false
   when:
     - tailscale_include_package_info | bool
-    - ansible_facts['os_family'] == 'Debian'
-
-- name: Tailscale | error | Check GPG keys (Debian)
-  ansible.builtin.find:
-    paths: "/usr/share/keyrings"
-    patterns: "*tailscale*"
-  register: __tailscale_existing_keys
-  failed_when: false
-  when:
-    - tailscale_include_package_info | bool
-    - ansible_facts['os_family'] == 'Debian'
-
-- name: Tailscale | error | Check current repository configuration (RedHat)
-  ansible.builtin.find:
-    paths: "/etc/yum.repos.d"
-    patterns: "*tailscale*"
-  register: __tailscale_existing_repos
-  failed_when: false
-  when:
-    - tailscale_include_package_info | bool
-    - ansible_facts['os_family'] == 'RedHat'
-
-- name: Tailscale | error | Check GPG keys (RedHat)
-  ansible.builtin.find:
-    paths: "/etc/pki/rpm-gpg"
-    patterns: "*tailscale*"
-  register: __tailscale_existing_keys
-  failed_when: false
-  when:
-    - tailscale_include_package_info | bool
-    - ansible_facts['os_family'] == 'RedHat'
-
-- name: Tailscale | error | Collect network configuration
-  ansible.builtin.set_fact:
-    __tailscale_network_diagnostics:
-      default_ipv4: "{{ ansible_facts['default_ipv4'] | default({}) }}"
-      default_ipv6: "{{ ansible_facts['default_ipv6'] | default({}) }}"
-      all_interfaces: "{{ ansible_facts['interfaces'] | default([]) }}"
-      dns_nameservers: "{{ ansible_facts['dns'].nameservers | default([]) }}"
-      dns_search: "{{ ansible_facts['dns'].search | default([]) }}"
-      repository_connectivity: "{{ __tailscale_repo_connectivity.status | default('not_tested') if __tailscale_repo_connectivity is defined else 'not_tested' }}"
-      api_connectivity: "{{ __tailscale_api_connectivity.status | default('not_tested') if __tailscale_api_connectivity is defined else 'not_tested' }}"
-      http_proxy: "{{ ansible_facts['env'].HTTP_PROXY | default(ansible_facts['env'].http_proxy) | default('none') | regex_replace('://[^@/]+@', '://****@') }}"
-      https_proxy: "{{ ansible_facts['env'].HTTPS_PROXY | default(ansible_facts['env'].https_proxy) | default('none') | regex_replace('://[^@/]+@', '://****@') }}"
-      no_proxy: "{{ ansible_facts['env'].NO_PROXY | default(ansible_facts['env'].no_proxy) | default('none') | regex_replace('://[^@/]+@', '://****@') }}"
-  when:
-    - tailscale_include_network_info | bool
 
 - name: Tailscale | error | Check Tailscale service status
   ansible.builtin.systemd:
@@ -117,92 +26,101 @@
   when:
     - ansible_facts['service_mgr'] == 'systemd'
 
-- name: Tailscale | error | Check if Tailscale binary exists
-  ansible.builtin.stat:
-    path: "/usr/bin/tailscale"
-  register: __tailscale_binary_check
-
-# Justification: Use command module as there is no native Ansible module to retrieve the version of the Tailscale binary.
-- name: Tailscale | error | Get Tailscale version if available
-  ansible.builtin.command: "/usr/bin/tailscale version"
+# Justification: Use command module because no native Ansible module reads the Tailscale version.
+- name: Tailscale | error | Get Tailscale version
+  ansible.builtin.command:
+    cmd: tailscale version
   register: __tailscale_version_check
   failed_when: false
   changed_when: false
-  when:
-    - __tailscale_binary_check.stat.exists | default(false)
 
-# Justification: Use command module as there is no native Ansible module to query systemd journal logs.
-- name: Tailscale | error | Collect systemd journal logs
+# Justification: Use command module because no native Ansible module reads the systemd journal.
+- name: Tailscale | error | Collect service journal
   become: true
-  ansible.builtin.command: "journalctl -u {{ __tailscale_service_name }} --lines={{ tailscale_error_log_lines }} --no-pager"
+  ansible.builtin.command:
+    cmd: "journalctl -u {{ __tailscale_service_name }} --lines={{ tailscale_error_log_lines }} --no-pager"
   register: __tailscale_journal_logs
   failed_when: false
   changed_when: false
   when:
     - ansible_facts['service_mgr'] == 'systemd'
-    - tailscale_error_log_lines > 0
+    - tailscale_error_log_lines | int > 0
 
-# Justification: Use command module as there is no native Ansible module to tail system log files.
-- name: Tailscale | error | Collect system logs
+# Justification: Use command module because no native Ansible module reads only the end of a file.
+- name: Tailscale | error | Collect system log
   become: true
-  ansible.builtin.command: "tail -n {{ tailscale_error_log_lines }} {{ __tailscale_os_syslog_path | default('/var/log/syslog') }}"
+  ansible.builtin.command:
+    cmd: "tail -n {{ tailscale_error_log_lines }} {{ __tailscale_os_syslog_path }}"
   register: __tailscale_syslog
   failed_when: false
   changed_when: false
   when:
-    - tailscale_error_log_lines > 0
+    - tailscale_error_log_lines | int > 0
 
-- name: Tailscale | error | Generate comprehensive error report
+- name: Tailscale | error | Build error report
   ansible.builtin.set_fact:
-    __tailscale_error_report_full:
+    __tailscale_error_report:
       report_info:
-        timestamp: "{{ __tailscale_error_report.report_timestamp }}"
-        role_version: "{{ __tailscale_error_report.role_version }}"
-        ansible_version: "{{ ansible_version.full }}"
-        failed_task: "{{ __tailscale_error_report.failed_task }}"
-        error_message: "{{ __tailscale_error_report.error_message }}"
+        timestamp: "{{ ansible_facts['date_time'].iso8601 }}"
         target_host: "{{ inventory_hostname }}"
-      system: "{{ __tailscale_system_diagnostics }}"
-      packages: "{{ __tailscale_package_diagnostics | default({}) }}"
-      network: "{{ __tailscale_network_diagnostics | default({}) }}"
+        ansible_version: "{{ ansible_version.full }}"
+        failed_task: "{{ ansible_failed_task.name | default('unknown') }}"
+        error_message: "{{ ansible_failed_result.msg | default('no error message available') }}"
+      system:
+        distribution: "{{ ansible_facts['distribution'] }}"
+        version: "{{ ansible_facts['distribution_version'] }}"
+        kernel: "{{ ansible_facts['kernel'] | default('unknown') }}"
+        architecture: "{{ ansible_facts['architecture'] }}"
+        python_version: "{{ ansible_facts['python_version'] | default('unknown') }}"
+        selinux_status: "{{ (ansible_facts['selinux'] | default({}, true)).status | default('unknown') }}"
+      hardware: >-
+        {{ {'memory_total_mb': ansible_facts['memtotal_mb'] | default('unknown'),
+            'memory_free_mb': ansible_facts['memfree_mb'] | default('unknown'),
+            'cpu_cores': ansible_facts['processor_vcpus'] | default('unknown'),
+            'virtualization_type': ansible_facts['virtualization_type'] | default('unknown')}
+           if tailscale_include_hardware_info | bool else 'not collected' }}
+      packages: >-
+        {{ {'package_manager': ansible_facts['pkg_mgr'],
+            'repository_files': __tailscale_repository_files.files | default([]) | map(attribute='path') | list,
+            'repository_key_url': __tailscale_os_repo_key_url}
+           if tailscale_include_package_info | bool else 'not collected' }}
+      network: >-
+        {{ {'default_ipv4': (ansible_facts['default_ipv4'] | default({})).address | default('none'),
+            'default_ipv6': (ansible_facts['default_ipv6'] | default({})).address | default('none'),
+            'nameservers': (ansible_facts['dns'] | default({})).nameservers | default([]),
+            'https_proxy': (ansible_facts['env'] | default({})).HTTPS_PROXY
+                           | default((ansible_facts['env'] | default({})).https_proxy | default('none'))
+                           | regex_replace('://[^@/]+@', '://****@'),
+            'no_proxy': (ansible_facts['env'] | default({})).NO_PROXY
+                        | default((ansible_facts['env'] | default({})).no_proxy | default('none')),
+            'repository_status': (__tailscale_repo_connectivity | default({})).status | default('not tested'),
+            'control_server_status': (__tailscale_control_connectivity | default({})).status | default('not tested')}
+           if tailscale_include_network_info | bool else 'not collected' }}
       service:
-        binary_exists: "{{ __tailscale_binary_check.stat.exists | default(false) }}"
-        binary_path: "{{ __tailscale_binary_check.stat.path | default('not_found') }}"
-        version: "{{ __tailscale_version_check.stdout | default('not_available') if __tailscale_version_check is defined else 'not_available' }}"
-        service_status: "{{ __tailscale_service_status | default({}) }}"
+        version: "{{ __tailscale_version_check.stdout_lines | default(['not installed'], true) | first }}"
+        active_state: "{{ (__tailscale_service_status.status | default({})).ActiveState | default('unknown') }}"
+        unit_file_state: "{{ (__tailscale_service_status.status | default({})).UnitFileState | default('unknown') }}"
       role_configuration:
         track: "{{ tailscale_track }}"
-        apt_key_type: "{{ tailscale_apt_key_type }}"
-        install_method: "{{ tailscale_install_method }}"
         service_enabled: "{{ tailscale_service_enabled }}"
         systemctl_start: "{{ tailscale_systemctl_start }}"
-        auth_key_provided: "{{ 'yes' if tailscale_auth_key | length > 0 else 'no' }}"
-        extra_args: "{{ (tailscale_extra_args | regex_replace('--(auth-?key|client-secret|id-token)[= ]\\S+', '--\\1=****')) if (tailscale_extra_args | length > 0) else '' }}"
-      repository:
-        existing_repos: "{{ __tailscale_existing_repos.files | default([]) | map(attribute='path') | list }}"
-        existing_keys: "{{ __tailscale_existing_keys.files | default([]) | map(attribute='path') | list }}"
-        repo_key_url: "{{ __tailscale_os_repo_key_url }}"
-        repo_list_url: "{{ __tailscale_os_repo_list_url | default(__tailscale_os_repo_url) }}"
+        auth_key_provided: "{{ tailscale_auth_key | length > 0 }}"
+        extra_args: "{{ tailscale_extra_args | regex_replace('--(auth-?key|client-secret|id-token)[= ]\\S+', '--\\1=****') }}"
       logs:
-        journal: "{{ __tailscale_journal_logs.stdout | default('not_collected') if __tailscale_journal_logs is defined else 'not_available' }}"
-        syslog: "{{ __tailscale_syslog.stdout | default('not_collected') if __tailscale_syslog is defined else 'not_available' }}"
+        journal: "{{ __tailscale_journal_logs.stdout_lines | default([]) }}"
+        syslog: "{{ __tailscale_syslog.stdout_lines | default([]) }}"
 
-- name: Tailscale | error | Display detailed error report
-  ansible.builtin.debug:
-    msg:
-      - "TAILSCALE ROLE ERROR REPORT"
-      - "{{ __tailscale_error_report_full.report_info.timestamp }}"
-      - "Task: {{ __tailscale_error_report_full.report_info.failed_task }}"
-      - "Error: {{ __tailscale_error_report_full.report_info.error_message }}"
-      - "System: {{ __tailscale_error_report_full.system.os_info.distribution }} {{ __tailscale_error_report_full.system.os_info.version }}"
-      - "Full report on the control node: {{ __tailscale_error_report_file }}"
-
-- name: Tailscale | error | Save error report to file
+- name: Tailscale | error | Save error report on control node
   ansible.builtin.copy:
-    content: "{{ __tailscale_error_report_full | to_nice_yaml }}"
+    content: "{{ __tailscale_error_report | to_nice_yaml }}"
     dest: "{{ __tailscale_error_report_file }}"
-    mode: '0600'
+    mode: "0600"
   delegate_to: localhost
   become: false
-  when:
-    - tailscale_enhanced_error_reporting | bool
+
+- name: Tailscale | error | Display error summary
+  ansible.builtin.debug:
+    msg:
+      - "Task: {{ __tailscale_error_report.report_info.failed_task }}"
+      - "Error: {{ __tailscale_error_report.report_info.error_message }}"
+      - "Full report on the control node: {{ __tailscale_error_report_file }}"

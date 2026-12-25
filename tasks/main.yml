@@ -3,7 +3,7 @@
 # Ansible Role: Tailscale - Tasks: Main
 # =============================================================================
 # Orchestrates role execution in order.
-# Flow: include_vars → validate → assert → OS check → prerequisites → repository → install → service → logging → auth → remove
+# Flow: include_vars → assert → validate → prerequisites → repository → install → service → logging → auth → remove
 # Task files are imported statically, so the tags set here reach the tasks inside them.
 # =============================================================================
 
@@ -23,10 +23,14 @@
         - "{{ role_path }}/vars"
   tags:
     - always
-    - setup
-    - init
 
-- name: Tailscale | validate | Perform comprehensive system validation
+- name: Tailscale | assert | Validate all role variables
+  ansible.builtin.import_tasks: assert.yml
+  tags:
+    - always
+    - validate
+
+- name: Tailscale | validate | Validate target host
   ansible.builtin.import_tasks: validate.yml
   when:
     - tailscale_validate_system | bool
@@ -34,37 +38,12 @@
   tags:
     - always
     - validate
-    - setup
-    - init
-
-- name: Tailscale | assert | Validate all role variables
-  ansible.builtin.import_tasks: assert.yml
-  tags:
-    - always
-    - validate
-    - setup
-    - init
-
-- name: Tailscale | assert | Check if OS is supported
-  ansible.builtin.assert:
-    that:
-      - >-
-        (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] in ['24.04', '26.04']) or
-        (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] == '13') or
-        (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] == '12') or
-        (ansible_facts['os_family'] == 'RedHat' and ansible_facts['distribution_major_version'] in ['9', '10'])
-    fail_msg: "This role only supports Ubuntu 24.04/26.04, Debian 13/12, and EL10/EL9 (Rocky/RHEL/Alma)"
-    success_msg: "Running on supported OS: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
-  tags:
-    - always
-    - setup
-    - init
 
 - name: Tailscale | main | Install and configure Tailscale
   when:
     - tailscale_state | lower != 'absent'
   block:
-    - name: Tailscale | prerequisites | Verify system prerequisites
+    - name: Tailscale | prerequisites | Install prerequisites
       ansible.builtin.import_tasks: prerequisites.yml
       tags:
         - install
@@ -106,7 +85,7 @@
             - install
             - setup
 
-        - name: Tailscale | service | Configure Tailscale service startup
+        - name: Tailscale | service | Configure Tailscale service
           ansible.builtin.import_tasks: service.yml
           tags:
             - configure
@@ -156,6 +135,3 @@
     - tailscale_state | lower == 'absent'
   tags:
     - always
-    - init
-    - configure
-    - install
