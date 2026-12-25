@@ -2,7 +2,7 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Repository RedHat
 # =============================================================================
-# Configure DNF repository and GPG keys for RedHat-based (EL9) systems.
+# Configure DNF repository and GPG keys for RedHat-based (EL9, EL10) systems.
 # =============================================================================
 
 - name: Tailscale | repository | Import Tailscale GPG key
