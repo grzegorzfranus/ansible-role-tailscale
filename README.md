@@ -210,7 +210,7 @@ Tailscale messages then go to `/var/log/tailscale/tailscale.log` and no longer a
 | Variable                    | Description                                                                                                                                        | Default  |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `tailscale_service_enabled` | Enable automatic service start on system boot                                                                                                      | `true`   |
-| `tailscale_systemctl_start` | Start of the service during the role run: `auto` (when `tailscale_service_enabled` is `true`), `true`, `false`. The login needs a running service. | `"auto"` |
+| `tailscale_systemctl_start` | Start of the service during the role run: `auto` (when `tailscale_service_enabled` is `true`), `true`, `false`. The login needs a running service. With `false` the service is never started or restarted by the role. | `"auto"` |
 | `tailscale_port`            | UDP port of `tailscaled` for direct connections (`null` = not managed, `0` = random)                                                               | `null`   |
 | `tailscale_daemon_flags`    | Additional flags of the `tailscaled` daemon (`null` = not managed)                                                                                 | `null`   |
 
@@ -356,6 +356,8 @@ sudo tail /var/log/tailscale/tailscale.log
 ```
 
 Running the role with `absent` on a host without Tailscale changes nothing. By default the node state in `/var/lib/tailscale` stays on the host, so a later installation continues as the same node.
+
+When `tailscale_enable_logging` is `true`, the log directory `tailscale_log_dir` is deleted together with the logs in it.
 
 To remove the node completely, set `tailscale_remove_state: true` as well. The role then logs the node out, which invalidates its key, and deletes the state. This cannot be undone: a new login needs a new auth key. The entry of the node stays in the [admin console](https://login.tailscale.com/admin/machines) until it is removed there.
 

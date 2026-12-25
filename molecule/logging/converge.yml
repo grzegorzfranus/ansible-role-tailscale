@@ -23,6 +23,8 @@
   vars:
     tailscale_auth_key: ""
     tailscale_enable_logging: true
+    # Not the default, so the test shows that the service is restarted with the new unit
+    tailscale_syslog_identifier: "tailscale-molecule"
     # Partial on purpose: the role fills in the options left out
     tailscale_logrotate_options:
       frequency: "daily"

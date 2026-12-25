@@ -5,6 +5,14 @@
 # Service management operations triggered by tasks via notify directives.
 # =============================================================================
 
+# Handlers run in the order of this file: systemd has to read a changed unit before the restart.
+- name: Tailscale | handlers | Reload systemd
+  become: true
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when:
+    - ansible_facts['service_mgr'] == 'systemd'
+
 - name: Tailscale | handlers | Restart Tailscale service
   become: true
   ansible.builtin.service:
@@ -12,13 +20,7 @@
     state: restarted
   when:
     - tailscale_state | default('present') | lower != 'absent'
-
-- name: Tailscale | handlers | Reload systemd
-  become: true
-  ansible.builtin.systemd:
-    daemon_reload: true
-  when:
-    - ansible_facts['service_mgr'] == 'systemd'
+    - __tailscale_start_service | bool
 
 - name: Tailscale | handlers | Restart rsyslog
   become: true

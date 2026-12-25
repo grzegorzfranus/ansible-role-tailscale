@@ -46,11 +46,20 @@
         fail_msg: "Logrotate configuration for Tailscale not found"
         success_msg: "Logrotate configuration present"
 
+    # --- Changed identifier: the running service has to use it ---
+    - name: Verify | Read journal of the running service
+      ansible.builtin.shell: "journalctl _PID=$(pidof tailscaled) -t tailscale-molecule -n 1 -q -o cat"
+      register: __verify_identifier
+      until: __verify_identifier['stdout'] | length > 0
+      retries: 5
+      delay: 2
+      changed_when: false
+
     # --- Rotation: rsyslog has to reopen the log file ---
     - name: Verify | Log delivery before and after rotation
       block:
         - name: Verify | Write a log line before rotation
-          ansible.builtin.command: "logger -t tailscaled molecule-before-rotation"
+          ansible.builtin.command: "logger -t tailscale-molecule molecule-before-rotation"
           changed_when: true
 
         # An empty file is not rotated (notifempty), so the line has to arrive first
@@ -67,7 +76,7 @@
           changed_when: true
 
         - name: Verify | Write a log line after rotation
-          ansible.builtin.command: "logger -t tailscaled molecule-after-rotation"
+          ansible.builtin.command: "logger -t tailscale-molecule molecule-after-rotation"
           changed_when: true
 
         - name: Verify | Assert the line reaches the current log file
@@ -83,7 +92,7 @@
           ansible.builtin.shell: |
             systemctl status rsyslog systemd-journald --no-pager
             journalctl -u rsyslog -n 40 --no-pager
-            journalctl -t tailscaled --no-pager | grep molecule-
+            journalctl -t tailscale-molecule --no-pager | grep molecule-
             ls -la /var/log/tailscale /var/lib/rsyslog
             tail -n 5 /var/log/messages /var/log/syslog
           register: __verify_state
