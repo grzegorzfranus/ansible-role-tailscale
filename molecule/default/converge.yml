@@ -38,7 +38,6 @@
     # Validated by the role even when no login takes place
     tailscale_extra_args: "--advertise-routes=192.0.2.0/24,198.51.100.0/24"
     tailscale_enhanced_error_reporting: true
-    tailscale_collect_system_info: true
     tailscale_track: "stable"
     tailscale_service_enabled: true
     tailscale_validate_connectivity: false

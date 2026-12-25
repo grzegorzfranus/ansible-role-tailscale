@@ -2,7 +2,8 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Logging
 # =============================================================================
-# Configure rsyslog, systemd journal, and logrotate.
+# Creates the dedicated log file, routes the messages of the service to it with
+# rsyslog and configures rotation with logrotate.
 # =============================================================================
 
 - name: Tailscale | logging | Install rsyslog package
@@ -17,8 +18,8 @@
     path: "{{ tailscale_log_dir }}"
     state: directory
     mode: "{{ tailscale_log_dir_permissions }}"
-    owner: "{{ __tailscale_os_log_user | default(tailscale_log_user) }}"
-    group: "{{ __tailscale_os_log_group | default(tailscale_log_group) }}"
+    owner: "{{ __tailscale_log_user }}"
+    group: "{{ __tailscale_log_group }}"
 
 - name: Tailscale | logging | Create Tailscale log file
   become: true
@@ -26,8 +27,8 @@
     path: "{{ tailscale_log_file }}"
     state: touch
     mode: "{{ tailscale_log_file_permissions }}"
-    owner: "{{ __tailscale_os_log_user | default(tailscale_log_user) }}"
-    group: "{{ __tailscale_os_log_group | default(tailscale_log_group) }}"
+    owner: "{{ __tailscale_log_user }}"
+    group: "{{ __tailscale_log_group }}"
     modification_time: preserve
     access_time: preserve
 
@@ -36,7 +37,7 @@
   ansible.builtin.file:
     path: /etc/rsyslog.d
     state: directory
-    mode: '0755'
+    mode: "0755"
     owner: root
     group: root
 
@@ -45,7 +46,7 @@
   ansible.builtin.template:
     src: "rsyslog/tailscale.conf.j2"
     dest: "/etc/rsyslog.d/{{ tailscale_rsyslog_config_file }}"
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
     backup: true
@@ -56,7 +57,7 @@
   ansible.builtin.file:
     path: "/etc/systemd/system/{{ __tailscale_service_name }}.service.d"
     state: directory
-    mode: '0755'
+    mode: "0755"
     owner: root
     group: root
   when:
@@ -67,7 +68,7 @@
   ansible.builtin.template:
     src: systemd/logging.conf.j2
     dest: "/etc/systemd/system/{{ __tailscale_service_name }}.service.d/logging.conf"
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
     backup: true
@@ -91,8 +92,8 @@
     path: "{{ __tailscale_logrotate_options.olddir }}"
     state: directory
     mode: "{{ tailscale_log_dir_permissions }}"
-    owner: "{{ __tailscale_os_log_user | default(tailscale_log_user) }}"
-    group: "{{ __tailscale_os_log_group | default(tailscale_log_group) }}"
+    owner: "{{ __tailscale_log_user }}"
+    group: "{{ __tailscale_log_group }}"
   when:
     - __tailscale_logrotate_options.enabled | bool
     - __tailscale_logrotate_options.olddir | length > 0
@@ -102,18 +103,10 @@
   ansible.builtin.template:
     src: logrotate/tailscale.j2
     dest: "/etc/logrotate.d/tailscale"
-    mode: '0644'
+    mode: "0644"
     owner: root
     group: root
     backup: true
     validate: "logrotate -d %s"
   when:
     - __tailscale_logrotate_options.enabled | bool
-
-- name: Tailscale | logging | Display logging configuration status
-  ansible.builtin.debug:
-    msg:
-      - "Logging: {{ tailscale_log_file }} ({{ __tailscale_logrotate_options.frequency }})"
-    verbosity: 1
-  when:
-    - tailscale_collect_system_info | bool

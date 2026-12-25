@@ -2,7 +2,7 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Auth
 # =============================================================================
-# Join the node to the tailnet when it is not logged in yet. The auth key is
+# Joins the node to the tailnet when it is not logged in yet. The auth key is
 # passed on standard input, so it never appears in the process list.
 # =============================================================================
 

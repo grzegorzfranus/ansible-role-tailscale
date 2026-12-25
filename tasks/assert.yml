@@ -2,161 +2,86 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Assert
 # =============================================================================
-# Runtime validation of variable values.
-# Basic type/choice validation is handled by meta/argument_specs.yml.
-# This file performs runtime-only checks (regex patterns, content validation, cross-field logic).
+# Ensures the target OS is supported and validates role variables from
+# defaults/main.yml. Basic type and choice validation is handled by
+# meta/argument_specs.yml, this file checks patterns, ranges and structure.
 # =============================================================================
 
-# -----------------------------------------------------------------------------
-# 1. Authentication Settings
-# -----------------------------------------------------------------------------
+# --- OS validation ---
 
-- name: Tailscale | assert | Validate extra arguments content
-  ansible.builtin.assert:
-    that:
-      - tailscale_extra_args is match("^[a-zA-Z0-9=.,_\\-\\s/:\\[\\]]*$") or tailscale_extra_args == ""
-    fail_msg: "Invalid extra arguments content '{{ tailscale_extra_args }}'. Must contain only safe characters or be empty"
-    success_msg: "Extra arguments are valid"
-
-# -----------------------------------------------------------------------------
-# 2. Installation Settings
-# -----------------------------------------------------------------------------
-
-- name: Tailscale | assert | Validate track choice
-  ansible.builtin.assert:
-    that:
-      - tailscale_track in ['stable', 'unstable']
-    fail_msg: "Invalid tailscale_track '{{ tailscale_track }}'. Allowed: stable, unstable"
-    success_msg: "Track: {{ tailscale_track }}"
-
-- name: Tailscale | assert | Validate install method choice
-  ansible.builtin.assert:
-    that:
-      - tailscale_install_method in ['package', 'binary']
-    fail_msg: "Invalid tailscale_install_method '{{ tailscale_install_method }}'. Allowed: package, binary"
-    success_msg: "Install method: {{ tailscale_install_method }}"
-
-- name: Tailscale | assert | Validate apt key type choice
-  ansible.builtin.assert:
-    that:
-      - tailscale_apt_key_type in ['auto', 'legacy', 'keyring']
-    fail_msg: "Invalid tailscale_apt_key_type '{{ tailscale_apt_key_type }}'. Allowed: auto, legacy, keyring"
-    success_msg: "APT key type: {{ tailscale_apt_key_type }}"
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-
-- name: Tailscale | assert | Validate prerequisites list
-  ansible.builtin.assert:
-    that:
-      - tailscale_prerequisites is defined
-      - tailscale_prerequisites is sequence
-      - tailscale_prerequisites | length > 0
-    fail_msg: "Prerequisites list is empty or undefined"
-    success_msg: "Prerequisites: {{ tailscale_prerequisites | length }} packages"
-
-- name: Tailscale | assert | Validate repository key URL
-  ansible.builtin.assert:
-    that:
-      - __tailscale_os_repo_key_url is defined
-      - __tailscale_os_repo_key_url is string
-      - __tailscale_os_repo_key_url | length > 0
-      - __tailscale_os_repo_key_url is match("^https://.*")
-    fail_msg: "Invalid repository key URL '{{ __tailscale_os_repo_key_url | default('undefined') }}'"
-    success_msg: "Repository key URL is valid"
-
-- name: Tailscale | assert | Validate repository key path
-  ansible.builtin.assert:
-    that:
-      - __tailscale_os_repo_key_path is defined
-      - __tailscale_os_repo_key_path is string
-      - __tailscale_os_repo_key_path is match("^/.*")
-    fail_msg: "Invalid repository key path '{{ __tailscale_os_repo_key_path | default('undefined') }}'"
-    success_msg: "Repository key path is valid"
-
-- name: Tailscale | assert | Validate repository list URL
-  ansible.builtin.assert:
-    that:
-      - __tailscale_os_repo_list_url is defined
-      - __tailscale_os_repo_list_url is string
-      - __tailscale_os_repo_list_url | length > 0
-    fail_msg: "Invalid repository list URL '{{ __tailscale_os_repo_list_url | default('undefined') }}'"
-    success_msg: "Repository list URL is valid"
-
-# -----------------------------------------------------------------------------
-# 2.5. Service State (Lifecycle)
-# -----------------------------------------------------------------------------
-
-- name: Tailscale | assert | Validate service state choice
-  ansible.builtin.assert:
-    that:
-      - tailscale_state in ['present', 'absent']
-    fail_msg: "Invalid tailscale_state '{{ tailscale_state }}'. Allowed: present, absent"
-    success_msg: "Service state: {{ tailscale_state }}"
-
-# -----------------------------------------------------------------------------
-# 3. Service Configuration
-# -----------------------------------------------------------------------------
-
-- name: Tailscale | assert | Validate systemctl start setting
+- name: Tailscale | assert | Check if OS is supported
   ansible.builtin.assert:
     that:
       - >-
-        (tailscale_systemctl_start is string and (tailscale_systemctl_start in ['auto', 'true', 'false'])) or
-        (tailscale_systemctl_start is boolean)
-    fail_msg: "Invalid tailscale_systemctl_start '{{ tailscale_systemctl_start }}'. Allowed: 'auto', true, or false"
-    success_msg: "Systemctl start: {{ tailscale_systemctl_start }}"
+        (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] in ['24.04', '26.04']) or
+        (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] in ['12', '13']) or
+        (ansible_facts['os_family'] == 'RedHat' and ansible_facts['distribution_major_version'] in ['9', '10'])
+    fail_msg: >-
+      This role only supports Ubuntu 24.04 and 26.04, Debian 12 and 13, and EL9 and EL10 (RHEL, Rocky Linux, AlmaLinux).
+      Detected: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+    success_msg: "Running on supported OS: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
 
-- name: Tailscale | assert | Validate service manager choice
+# --- Section 1: Authentication ---
+
+- name: Tailscale | assert | Validate extra arguments
   ansible.builtin.assert:
     that:
-      - tailscale_service_manager in ['auto', 'systemd']
-    fail_msg: "Invalid tailscale_service_manager '{{ tailscale_service_manager }}'. Allowed: auto, systemd"
-    success_msg: "Service manager: {{ tailscale_service_manager }}"
+      - tailscale_extra_args is match("^[a-zA-Z0-9=.,_\\-\\s/:\\[\\]]*$")
+    fail_msg: "Invalid tailscale_extra_args '{{ tailscale_extra_args }}'. Allowed: letters, digits, spaces and = . , _ - / : [ ]"
+    success_msg: "Extra arguments validated"
 
-# -----------------------------------------------------------------------------
-# 4. System Validation Settings
-# -----------------------------------------------------------------------------
+# --- Section 2: Installation ---
 
-- name: Tailscale | assert | Validate connectivity timeout
+- name: Tailscale | assert | Validate installation settings
   ansible.builtin.assert:
     that:
-      - (tailscale_connectivity_timeout | int) > 0
-    fail_msg: "tailscale_connectivity_timeout must be > 0"
-    success_msg: "Connectivity timeout: {{ tailscale_connectivity_timeout }}s"
+      - tailscale_state in ['present', 'absent']
+      - tailscale_track in ['stable', 'unstable']
+      - tailscale_prerequisites is sequence
+      - tailscale_prerequisites is not string
+    fail_msg: >-
+      Invalid installation settings. tailscale_state must be present or absent, tailscale_track must be
+      stable or unstable, and tailscale_prerequisites must be a list.
+    success_msg: "Installation settings validated: state={{ tailscale_state }}, track={{ tailscale_track }}"
 
-- name: Tailscale | assert | Validate validation flags are boolean
+# --- Section 3: Service ---
+
+- name: Tailscale | assert | Validate service settings
+  ansible.builtin.assert:
+    that:
+      - tailscale_service_enabled is boolean
+      - tailscale_systemctl_start | string | lower in ['auto', 'true', 'false']
+    fail_msg: "Invalid service settings. tailscale_service_enabled must be a boolean, tailscale_systemctl_start must be auto, true or false."
+    success_msg: "Service settings validated: enabled={{ tailscale_service_enabled }}, start={{ tailscale_systemctl_start }}"
+
+# --- Section 4: System Validation ---
+
+- name: Tailscale | assert | Validate system validation settings
   ansible.builtin.assert:
     that:
       - tailscale_validate_system is boolean
-      - tailscale_validate_connectivity is boolean
       - tailscale_validate_prerequisites is boolean
-      - tailscale_collect_system_info is boolean
-    fail_msg: "Validation flags must be boolean"
-    success_msg: >-
-      Validation flags OK (system={{ tailscale_validate_system }},
-      connectivity={{ tailscale_validate_connectivity }},
-      prerequisites={{ tailscale_validate_prerequisites }},
-      collect_info={{ tailscale_collect_system_info }})
+      - tailscale_validate_connectivity is boolean
+      - tailscale_connectivity_timeout | int > 0
+    fail_msg: "Invalid system validation settings. Flags must be booleans, tailscale_connectivity_timeout must be a positive integer."
+    success_msg: "System validation settings validated: timeout={{ tailscale_connectivity_timeout }}s"
 
-# -----------------------------------------------------------------------------
-# 5. Error Reporting Configuration
-# -----------------------------------------------------------------------------
+# --- Section 5: Error Reporting ---
 
-- name: Tailscale | assert | Validate error reporting flags are boolean
+- name: Tailscale | assert | Validate error reporting settings
   ansible.builtin.assert:
     that:
       - tailscale_enhanced_error_reporting is boolean
       - tailscale_include_hardware_info is boolean
       - tailscale_include_network_info is boolean
       - tailscale_include_package_info is boolean
-    fail_msg: "Error reporting flags must be boolean"
-    success_msg: "Error reporting flags OK (enhanced={{ tailscale_enhanced_error_reporting }})"
+      - tailscale_error_log_lines | int >= 0
+    fail_msg: "Invalid error reporting settings. Flags must be booleans, tailscale_error_log_lines must be 0 or more."
+    success_msg: "Error reporting settings validated: enabled={{ tailscale_enhanced_error_reporting }}"
 
-# -----------------------------------------------------------------------------
-# 6. Logging Configuration
-# -----------------------------------------------------------------------------
+# --- Section 6: Logging ---
 
-- name: Tailscale | assert | Validate logging configuration basics
+- name: Tailscale | assert | Validate logging settings
   ansible.builtin.assert:
     that:
       - tailscale_enable_logging is boolean
@@ -168,23 +93,24 @@
       - tailscale_log_group is string
       - tailscale_syslog_identifier is string
       - tailscale_syslog_identifier | length > 0
-      - tailscale_rsyslog_config_file is string
-      - tailscale_rsyslog_config_file is match('^.+\.conf$')
-    fail_msg: "Invalid logging configuration values"
-    success_msg: "Logging configuration OK (enabled={{ tailscale_enable_logging }}, dir={{ tailscale_log_dir }})"
+      - tailscale_rsyslog_config_file is match('^[^/]+\.conf$')
+    fail_msg: >-
+      Invalid logging settings. Paths must be absolute, permissions must have four octal digits,
+      and tailscale_rsyslog_config_file must be a filename ending with .conf.
+    success_msg: "Logging settings validated: enabled={{ tailscale_enable_logging }}, dir={{ tailscale_log_dir }}"
 
-- name: Tailscale | assert | Validate logrotate options structure
+- name: Tailscale | assert | Validate logrotate options
   ansible.builtin.assert:
     that:
       - tailscale_logrotate_options is mapping
       - __tailscale_logrotate_options.enabled is boolean
       - __tailscale_logrotate_options.frequency in ['hourly', 'daily', 'weekly', 'monthly']
-      - (__tailscale_logrotate_options.rotate_count | int) >= 0
+      - __tailscale_logrotate_options.rotate_count | int >= 0
       - __tailscale_logrotate_options.compress is boolean
       - __tailscale_logrotate_options.notifempty is boolean
       - __tailscale_logrotate_options.copytruncate is boolean
       - __tailscale_logrotate_options.dateext is boolean
       - __tailscale_logrotate_options.dateformat is string
       - (__tailscale_logrotate_options.olddir == '') or (__tailscale_logrotate_options.olddir is match('^/.+'))
-    fail_msg: "Invalid logrotate options structure or values"
-    success_msg: "Logrotate options OK (enabled={{ __tailscale_logrotate_options.enabled }}, frequency={{ __tailscale_logrotate_options.frequency }})"
+    fail_msg: "Invalid tailscale_logrotate_options. See defaults/main.yml for the options and their values."
+    success_msg: "Logrotate options validated: enabled={{ __tailscale_logrotate_options.enabled }}, frequency={{ __tailscale_logrotate_options.frequency }}"

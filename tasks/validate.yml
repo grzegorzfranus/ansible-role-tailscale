@@ -2,205 +2,58 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Validate
 # =============================================================================
-# System validation, smart detection, and connectivity checks.
+# Checks the architecture, the package manager and the connection to Tailscale
+# servers. Connection problems only print a warning.
 # =============================================================================
 
-- name: Tailscale | validate | Check system architecture support
+- name: Tailscale | validate | Check architecture and package manager
   ansible.builtin.assert:
     that:
       - ansible_facts['architecture'] in __tailscale_supported_architectures
-    fail_msg: "Unsupported architecture '{{ ansible_facts['architecture'] }}'. Supported: {{ __tailscale_supported_architectures | join(', ') }}"
-    success_msg: "Architecture supported: {{ ansible_facts['architecture'] }}"
-  when:
-    - tailscale_validate_prerequisites | bool
-
-- name: Tailscale | validate | Validate operating system support
-  ansible.builtin.assert:
-    that:
-      - ansible_facts['os_family'] in ['Debian', 'RedHat']
-    fail_msg: "Unsupported OS family '{{ ansible_facts['os_family'] }}'. Supported: Debian (Ubuntu 24.04/26.04, Debian 12/13), RedHat (EL9, EL10)."
-    success_msg: "OS family supported: {{ ansible_facts['os_family'] }}"
-  when:
-    - tailscale_validate_prerequisites | bool
-
-- name: Tailscale | validate | Check distribution version support
-  ansible.builtin.assert:
-    that:
-      - >-
-        (ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_version'] in ['24.04', '26.04']) or
-        (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] == '13') or
-        (ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_major_version'] == '12') or
-        (ansible_facts['os_family'] == 'RedHat' and ansible_facts['distribution_major_version'] in ['9', '10'])
-    fail_msg: "Unsupported: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}. Supported: Ubuntu 24.04/26.04, Debian 12/13, EL9/EL10"
-    success_msg: "Distribution supported: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
-  when:
-    - tailscale_validate_prerequisites | bool
-
-# Justification: Use command module as there is no native Ansible module to locate the package manager binary using the 'which' executable.
-- name: Tailscale | validate | Detect package manager availability
-  ansible.builtin.command: "which {{ ansible_facts['pkg_mgr'] }}"
-  register: __tailscale_pkg_mgr_check
-  failed_when: false
-  changed_when: false
-  when:
-    - tailscale_validate_prerequisites | bool
-
-- name: Tailscale | validate | Assert package manager is functional
-  ansible.builtin.assert:
-    that:
-      - __tailscale_pkg_mgr_check.rc == 0
       - ansible_facts['pkg_mgr'] in __tailscale_supported_package_managers
-    fail_msg: "Package manager '{{ ansible_facts['pkg_mgr'] }}' not found or not supported"
-    success_msg: "Package manager available: {{ ansible_facts['pkg_mgr'] }}"
+    fail_msg: >-
+      Unsupported architecture '{{ ansible_facts['architecture'] }}' or package manager '{{ ansible_facts['pkg_mgr'] }}'.
+      Supported: {{ (__tailscale_supported_architectures + __tailscale_supported_package_managers) | join(', ') }}
+    success_msg: "Supported architecture and package manager: {{ ansible_facts['architecture'] }}, {{ ansible_facts['pkg_mgr'] }}"
   when:
     - tailscale_validate_prerequisites | bool
 
-- name: Tailscale | validate | Test package manager functionality
-  ansible.builtin.package:
-    name: "{{ tailscale_prerequisites[0] }}"
-    state: present
-  check_mode: true
-  register: __tailscale_pkg_test
-  failed_when: false
-  when:
-    - tailscale_validate_prerequisites | bool
-
-- name: Tailscale | validate | Detect optimal GPG key management method
-  ansible.builtin.set_fact:
-    __tailscale_detected_key_method: keyring
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-
-- name: Tailscale | validate | Detect version codename for repository URLs
-  ansible.builtin.set_fact:
-    __tailscale_version_codename: "{{ ansible_facts['distribution_release'] }}"
-  when:
-    - ansible_facts['os_family'] == 'Debian'
-
-- name: Tailscale | validate | Display detected configuration
-  ansible.builtin.debug:
-    msg:
-      - "GPG: {{ __tailscale_detected_key_method }} | Codename: {{ __tailscale_version_codename }} | Track: {{ tailscale_track }}"
-    verbosity: 1
-
-- name: Tailscale | validate | Test connectivity to Tailscale repository (Debian)
+- name: Tailscale | validate | Test connection to package repository
   ansible.builtin.uri:
-    url: "{{ __tailscale_connectivity_endpoints.repository }}/{{ tailscale_track }}/{{ ansible_facts['distribution'] | lower }}/{{ __tailscale_version_codename }}.list"
+    url: "{{ __tailscale_os_repo_key_url }}"
     method: HEAD
     timeout: "{{ tailscale_connectivity_timeout }}"
-    validate_certs: true
-  check_mode: false
   register: __tailscale_repo_connectivity
   failed_when: false
-  when:
-    - tailscale_validate_connectivity | bool
-    - ansible_facts['os_family'] == 'Debian'
-
-- name: Tailscale | validate | Test connectivity to Tailscale repository (RedHat)
-  ansible.builtin.uri:
-    url: "{{ __tailscale_os_repo_url }}"
-    method: HEAD
-    timeout: "{{ tailscale_connectivity_timeout }}"
-    validate_certs: true
   check_mode: false
-  register: __tailscale_repo_connectivity
-  failed_when: false
   when:
     - tailscale_validate_connectivity | bool
-    - ansible_facts['os_family'] == 'RedHat'
 
-- name: Tailscale | validate | Test connectivity to Tailscale control server
+- name: Tailscale | validate | Test connection to control server
   ansible.builtin.uri:
-    url: "{{ __tailscale_connectivity_endpoints.control }}"
+    url: "{{ __tailscale_control_url }}"
     method: GET
     timeout: "{{ tailscale_connectivity_timeout }}"
-    validate_certs: true
-  check_mode: false
-  register: __tailscale_api_connectivity
+  register: __tailscale_control_connectivity
   failed_when: false
+  check_mode: false
   when:
     - tailscale_validate_connectivity | bool
 
-- name: Tailscale | validate | Warn about repository connectivity
+- name: Tailscale | validate | Warn about package repository
   ansible.builtin.debug:
-    msg: "Warning: Cannot reach Tailscale repository (status: {{ __tailscale_repo_connectivity.status | default('No response') }}). Installation may still succeed."
+    msg: >-
+      Warning: Cannot reach the Tailscale package repository
+      (status: {{ __tailscale_repo_connectivity.status | default('no response') }}). The installation may fail.
   when:
     - tailscale_validate_connectivity | bool
-    - __tailscale_repo_connectivity is defined
-    - (__tailscale_repo_connectivity.status | default(0)) != 200
+    - __tailscale_repo_connectivity.status | default(0) != 200
 
-- name: Tailscale | validate | Warn about control server connectivity
+- name: Tailscale | validate | Warn about control server
   ansible.builtin.debug:
-    msg: "Warning: Cannot reach the Tailscale control server. Installation can continue, but the node may not be able to log in."
+    msg: >-
+      Warning: Cannot reach the Tailscale control server
+      (status: {{ __tailscale_control_connectivity.status | default('no response') }}). The node may not be able to log in.
   when:
     - tailscale_validate_connectivity | bool
-    - __tailscale_api_connectivity is defined
-    - (__tailscale_api_connectivity.status | default(0)) != 200
-
-- name: Tailscale | validate | Collect comprehensive system information
-  ansible.builtin.set_fact:
-    __tailscale_system_info:
-      os: "{{ ansible_facts['distribution'] }}"
-      version: "{{ ansible_facts['distribution_version'] }}"
-      codename: "{{ ansible_facts['distribution_release'] }}"
-      architecture: "{{ ansible_facts['architecture'] }}"
-      kernel: "{{ ansible_facts['kernel'] }}"
-      package_manager: "{{ ansible_facts['pkg_mgr'] }}"
-      service_manager: "{{ ansible_facts['service_mgr'] }}"
-      detected_key_method: "{{ __tailscale_detected_key_method }}"
-      immediate_start_required: "{{ __tailscale_detected_immediate_start }}"
-      track: "{{ tailscale_track }}"
-      install_method: "{{ tailscale_install_method }}"
-      repo_key_url: "{{ __tailscale_os_repo_key_url }}"
-      repo_list_url: "{{ __tailscale_os_repo_list_url }}"
-      repo_key_path: "{{ __tailscale_os_repo_key_path }}"
-      timestamp: "{{ ansible_facts['date_time'].iso8601 }}"
-      ansible_version: "{{ ansible_version.full }}"
-      role_version: "{{ __tailscale_diagnostic_info.role_version }}"
-      target_host: "{{ inventory_hostname }}"
-  when:
-    - tailscale_collect_system_info | bool
-
-- name: Tailscale | validate | Collect hardware information
-  ansible.builtin.set_fact:
-    __tailscale_hardware_info:
-      memory_mb: "{{ ansible_facts['memtotal_mb'] }}"
-      cpu_cores: "{{ ansible_facts['processor_vcpus'] }}"
-      cpu_model: "{{ ansible_facts['processor'][2] | default('unknown') }}"
-      disk_space: "{{ ansible_facts['mounts'] | selectattr('mount', 'equalto', '/') | map(attribute='size_total') | first | default(0) }}"
-  when:
-    - tailscale_collect_system_info | bool
-    - tailscale_include_hardware_info | bool
-
-- name: Tailscale | validate | Collect network information
-  ansible.builtin.set_fact:
-    __tailscale_network_info:
-      default_ipv4: "{{ ansible_facts['default_ipv4'].address | default('none') }}"
-      default_interface: "{{ ansible_facts['default_ipv4'].interface | default('none') }}"
-      hostname: "{{ ansible_facts['hostname'] }}"
-      fqdn: "{{ ansible_facts['fqdn'] }}"
-      nameservers: "{{ ansible_facts['dns'].nameservers | default([]) }}"
-  when:
-    - tailscale_collect_system_info | bool
-    - tailscale_include_network_info | bool
-
-- name: Tailscale | validate | Display system validation summary
-  ansible.builtin.debug:
-    msg:
-      - "Validation: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }} ({{ ansible_facts['architecture'] }})"
-      - "   Track: {{ tailscale_track }} | GPG: {{ __tailscale_detected_key_method }}"
-    verbosity: 1
-  when:
-    - tailscale_collect_system_info | bool
-
-- name: Tailscale | validate | Setup error reporting context
-  ansible.builtin.set_fact:
-    __tailscale_error_context:
-      validation_completed: true
-      validation_timestamp: "{{ ansible_facts['date_time'].iso8601 }}"
-      detected_issues: []
-      connectivity_status:
-        repository: "{{ 'ok' if (__tailscale_repo_connectivity.status | default(0) == 200) else 'failed' }}"
-        api: "{{ 'ok' if (__tailscale_api_connectivity.status | default(0) == 200) else 'failed' }}"
-  when:
-    - tailscale_enhanced_error_reporting | bool
+    - __tailscale_control_connectivity.status | default(0) != 200

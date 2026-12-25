@@ -4,9 +4,8 @@ galaxy_info:
   author: Grzegorz Franus
   namespace: grzegorzfranus
   description: >
-    Ansible role for installing and configuring Tailscale VPN with automatic node registration,
-    network authentication, and optional dedicated logging. Features smart repository management,
-    comprehensive validation, and professional-grade error reporting.
+    Ansible role for installing Tailscale from the official package repository. Features login with an
+    auth key, systemd service management, optional dedicated logging, error reports, and clean uninstall.
   license: Apache-2.0
   company: EWARE
   min_ansible_version: "2.16"
@@ -32,7 +31,6 @@ galaxy_info:
     - tailscale
     - mesh
     - wireguard
-    - zerotier
     - remote
     - access
     - tunnel

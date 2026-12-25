@@ -2,50 +2,41 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Repository Debian
 # =============================================================================
-# Configure APT repository and GPG keys for Debian-based systems.
+# Installs the repository signing key and configures the APT repository in the
+# deb822 format. Used on Ubuntu and Debian.
 # =============================================================================
 
-- name: Tailscale | repository | Create keyrings directory
+- name: Tailscale | repository | Create keyring directory
   become: true
   ansible.builtin.file:
-    path: "/usr/share/keyrings"
+    path: "{{ __tailscale_os_repo_key_path | dirname }}"
     state: directory
-    mode: '0755'
     owner: root
     group: root
+    mode: "0755"
 
-- name: Tailscale | repository | Create sources.list.d directory
-  become: true
-  ansible.builtin.file:
-    path: "/etc/apt/sources.list.d"
-    state: directory
-    mode: '0755'
-    owner: root
-    group: root
-
-- name: Tailscale | repository | Add repository key (Keyring Method)
+- name: Tailscale | repository | Download repository key
   become: true
   ansible.builtin.get_url:
     url: "{{ __tailscale_os_repo_key_url }}"
     dest: "{{ __tailscale_os_repo_key_path }}"
-    mode: '0644'
+    timeout: "{{ tailscale_connectivity_timeout }}"
     owner: root
     group: root
-  timeout: "{{ tailscale_connectivity_timeout }}"
+    mode: "0644"
+  register: __tailscale_key_download
   retries: 3
   delay: 5
-  register: __tailscale_key_download
   until: __tailscale_key_download is succeeded
 
-# Justification: Role versions up to 1.9.1 wrote this file via apt_repository. Removing it prevents a duplicate repository definition after an upgrade.
-- name: Tailscale | repository | Remove legacy apt sources list
+# Role versions up to 1.9.1 wrote this file. Two definitions of the same repository make APT print warnings.
+- name: Tailscale | repository | Remove legacy APT sources list
   become: true
   ansible.builtin.file:
     path: "/etc/apt/sources.list.d/tailscale.list"
     state: absent
-  register: __tailscale_legacy_repo_removed
 
-- name: Tailscale | repository | Configure apt repository
+- name: Tailscale | repository | Configure APT repository
   become: true
   ansible.builtin.deb822_repository:
     name: tailscale
@@ -54,41 +45,9 @@
     uris:
       - "https://pkgs.tailscale.com/{{ tailscale_track }}/{{ ansible_facts['distribution'] | lower }}"
     suites:
-      - "{{ __tailscale_version_codename }}"
+      - "{{ ansible_facts['distribution_release'] }}"
     components:
       - main
     signed_by: "{{ __tailscale_os_repo_key_path }}"
     state: present
     enabled: true
-  register: __tailscale_repo_added
-
-- name: Tailscale | repository | Update package cache
-  become: true
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 0
-  register: __tailscale_cache_update
-  retries: 3
-  delay: 5
-  until: __tailscale_cache_update is succeeded
-  when:
-    - not ansible_check_mode
-
-# Justification: Use command module as there is no native Ansible module to query the policy of a specific package from the APT cache.
-- name: Tailscale | repository | Verify repository configuration
-  ansible.builtin.command: "apt-cache policy tailscale"
-  register: __tailscale_repo_verification
-  changed_when: false
-  failed_when:
-    - __tailscale_repo_verification.rc != 0
-    - "'No packages found' in __tailscale_repo_verification.stderr"
-
-- name: Tailscale | repository | Display repository verification
-  ansible.builtin.debug:
-    msg:
-      - "Repository configured: {{ __tailscale_os_repo_list_url }}"
-      - "   GPG Key Method: {{ __tailscale_detected_key_method }}"
-      - "   Track: {{ tailscale_track }}"
-    verbosity: 1
-  when:
-    - tailscale_collect_system_info | bool

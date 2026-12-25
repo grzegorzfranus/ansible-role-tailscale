@@ -1,0 +1,24 @@
+---
+# =============================================================================
+# Ansible Role: Tailscale - Ubuntu Variables
+# =============================================================================
+# Variables shared by every supported Ubuntu release. The release codename comes from facts.
+# These are NOT user-overridable. All use double-underscore prefix per CoP §3.1.4.
+# =============================================================================
+
+# Repository signing key: download address and location on the host
+__tailscale_os_repo_key_url: >-
+  https://pkgs.tailscale.com/{{ tailscale_track }}/ubuntu/{{ ansible_facts['distribution_release'] }}.noarmor.gpg
+__tailscale_os_repo_key_path: "/usr/share/keyrings/tailscale-archive-keyring.gpg"
+
+# Packages the role itself needs: TLS certificates and the library of deb822_repository
+__tailscale_os_prerequisites:
+  - ca-certificates
+  - python3-debian
+
+# Default owner of the log files (rsyslog runs as syslog on Ubuntu)
+__tailscale_os_log_user: "syslog"
+__tailscale_os_log_group: "adm"
+
+# System log included in error reports
+__tailscale_os_syslog_path: "/var/log/syslog"

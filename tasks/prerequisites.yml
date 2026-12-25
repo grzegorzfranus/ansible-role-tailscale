@@ -2,55 +2,17 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Prerequisites
 # =============================================================================
-# Install required packages before Tailscale setup.
+# Installs the packages the role needs on the distribution and the additional
+# packages from tailscale_prerequisites.
 # =============================================================================
-
-- name: Tailscale | prerequisites | Merge user and OS-specific package lists
-  ansible.builtin.set_fact:
-    __tailscale_merged_prerequisites: >-
-      {{ ((tailscale_prerequisites if ansible_facts['os_family'] == 'Debian' else [])
-          + __tailscale_os_prerequisites | default([])) | unique }}
-
-- name: Tailscale | prerequisites | Validate merged prerequisites list
-  ansible.builtin.assert:
-    that:
-      - __tailscale_merged_prerequisites | length > 0
-    fail_msg: "Prerequisites list is empty or undefined"
-    success_msg: "Prerequisites list validated: {{ __tailscale_merged_prerequisites | join(', ') }}"
-
-- name: Tailscale | prerequisites | Display prerequisites to install
-  ansible.builtin.debug:
-    msg:
-      - "Installing Tailscale Prerequisites:"
-      - "   Packages: {{ __tailscale_merged_prerequisites | join(', ') }}"
-      - "   Package Manager: {{ ansible_facts['pkg_mgr'] }}"
-    verbosity: 1
 
 - name: Tailscale | prerequisites | Install required packages
   become: true
   ansible.builtin.package:
-    name: "{{ __tailscale_merged_prerequisites }}"
+    name: "{{ (__tailscale_os_prerequisites + tailscale_prerequisites) | unique }}"
     state: present
     update_cache: true
-  register: __tailscale_package_install_result
-  until: __tailscale_package_install_result is succeeded
+  register: __tailscale_prerequisites_result
   retries: 3
   delay: 5
-
-# Justification: Use command module as there is no native Ansible module to locate binaries on the system path using the 'which' executable.
-- name: Tailscale | prerequisites | Verify package installation
-  ansible.builtin.command: "which {{ item }}"
-  register: __tailscale_package_verification
-  failed_when: false
-  changed_when: false
-  loop: "{{ __tailscale_merged_prerequisites }}"
-  when:
-    - item in ['curl', 'wget', 'gnupg', 'gpg']
-
-- name: Tailscale | prerequisites | Report installation status
-  ansible.builtin.debug:
-    msg:
-      - "Prerequisites: {{ __tailscale_merged_prerequisites | length }} packages installed"
-    verbosity: 1
-  when:
-    - tailscale_collect_system_info | bool
+  until: __tailscale_prerequisites_result is succeeded

@@ -2,7 +2,7 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Logging Remove
 # =============================================================================
-# Remove the rsyslog, logrotate and systemd files of the dedicated logging.
+# Removes the rsyslog, logrotate and systemd files of the dedicated logging.
 # Runs on uninstall and when tailscale_enable_logging is false. Logs are kept.
 # =============================================================================
 

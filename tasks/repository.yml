@@ -2,15 +2,15 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Repository
 # =============================================================================
-# OS-family dispatcher for package repository configuration.
+# Selects the repository configuration for the OS family.
 # =============================================================================
 
-- name: Tailscale | repository | Configure Debian-family repositories
-  ansible.builtin.include_tasks: repository_debian.yml
+- name: Tailscale | repository | Configure APT repository (Debian)
+  ansible.builtin.import_tasks: repository_debian.yml
   when:
     - ansible_facts['os_family'] == 'Debian'
 
-- name: Tailscale | repository | Configure RedHat-family repositories
-  ansible.builtin.include_tasks: repository_redhat.yml
+- name: Tailscale | repository | Configure DNF repository (RedHat)
+  ansible.builtin.import_tasks: repository_redhat.yml
   when:
     - ansible_facts['os_family'] == 'RedHat'

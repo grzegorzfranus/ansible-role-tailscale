@@ -1,28 +1,41 @@
 ---
 argument_specs:
   main:
-    short_description: "Install and configure Tailscale VPN"
+    short_description: "Install and configure Tailscale"
     description:
-      - "Installs Tailscale, configures the service, and optionally authenticates with a Tailscale network."
-      - "Supports Ubuntu 24.04 (Noble), Ubuntu 26.04 (Resolute), Debian 12 (Bookworm), Debian 13 (Trixie), EL 9 and EL 10 (RHEL, Rocky, Alma, Oracle)."
+      - "Installs Tailscale from the official package repository and manages the tailscaled service."
+      - "Logs the node in with an auth key, configures optional dedicated logging, and supports uninstall."
+      - "Supports Ubuntu 24.04 and 26.04, Debian 12 and 13, EL 9 and EL 10 (RHEL, Rocky Linux, AlmaLinux, CentOS Stream)."
     author: "Grzegorz Franus"
 
     options:
-      # Authentication
+      # -----------------------------------------------------------------
+      # 1. Authentication
+      # -----------------------------------------------------------------
       tailscale_auth_key:
-        description: "Tailscale authentication key. Generate from https://login.tailscale.com/admin/authkeys"
+        description: "Authentication key used to join the tailnet (empty = no login)"
         type: str
         default: ""
         no_log: true
 
       tailscale_extra_args:
-        description: "Extra arguments to pass to 'tailscale up' command (e.g. '--advertise-exit-node')"
+        description: "Additional arguments for the 'tailscale up' command, used only when the node logs in"
         type: str
         default: ""
 
-      # Installation
+      # -----------------------------------------------------------------
+      # 2. Installation
+      # -----------------------------------------------------------------
+      tailscale_state:
+        description: "Whether Tailscale is installed or removed"
+        type: str
+        default: "present"
+        choices:
+          - present
+          - absent
+
       tailscale_track:
-        description: "Release track selection"
+        description: "Release track of the package repository"
         type: str
         default: "stable"
         choices:
@@ -30,42 +43,16 @@ argument_specs:
           - unstable
 
       tailscale_prerequisites:
-        description: "Prerequisite packages to install. Merged with OS-specific packages at runtime."
+        description: "Additional packages to install before Tailscale"
         type: list
         elements: str
-        default:
-          - curl
-          - gnupg
+        default: []
 
-      tailscale_apt_key_type:
-        description: "GPG key management method for apt-based systems"
-        type: str
-        default: "auto"
-        choices:
-          - auto
-          - legacy
-          - keyring
-
-      tailscale_install_method:
-        description: "Installation method preference"
-        type: str
-        default: "package"
-        choices:
-          - package
-          - binary
-
-      # Lifecycle
-      tailscale_state:
-        description: "Control overall role behavior: install or uninstall"
-        type: str
-        default: "present"
-        choices:
-          - present
-          - absent
-
-      # Service
+      # -----------------------------------------------------------------
+      # 3. Service
+      # -----------------------------------------------------------------
       tailscale_service_enabled:
-        description: "Whether the Tailscale service starts automatically on boot"
+        description: "Enable automatic service start on system boot"
         type: bool
         default: true
 
@@ -74,69 +61,62 @@ argument_specs:
         type: str
         default: "auto"
 
-      tailscale_service_manager:
-        description: "Service management method detection"
-        type: str
-        default: "auto"
-        choices:
-          - auto
-          - systemd
-
-      # Validation
+      # -----------------------------------------------------------------
+      # 4. System Validation
+      # -----------------------------------------------------------------
       tailscale_validate_system:
-        description: "Enable comprehensive system validation checks"
-        type: bool
-        default: true
-
-      tailscale_validate_connectivity:
-        description: "Enable network connectivity verification to Tailscale servers"
+        description: "Enable the checks of the host before the installation"
         type: bool
         default: true
 
       tailscale_validate_prerequisites:
-        description: "Enable architecture and package manager validation"
+        description: "Check the architecture and the package manager"
         type: bool
         default: true
 
-      tailscale_collect_system_info:
-        description: "Collect detailed system information for diagnostics"
+      tailscale_validate_connectivity:
+        description: "Check the connection to the package repository and the control server"
         type: bool
         default: true
 
       tailscale_connectivity_timeout:
-        description: "Timeout for network connectivity checks (seconds)"
+        description: "Timeout for connections to Tailscale servers in seconds"
         type: int
         default: 10
 
-      # Error Reporting
+      # -----------------------------------------------------------------
+      # 5. Error Reporting
+      # -----------------------------------------------------------------
       tailscale_enhanced_error_reporting:
-        description: "Enable enhanced error reporting with system diagnostics"
+        description: "Write a report to the control node when an installation task fails"
         type: bool
         default: true
 
       tailscale_include_hardware_info:
-        description: "Include system hardware information in error reports"
+        description: "Include memory, processor and virtualization details"
         type: bool
         default: true
 
       tailscale_include_network_info:
-        description: "Include network configuration in error reports"
+        description: "Include addresses, name servers, proxy settings and connectivity results"
         type: bool
         default: true
 
       tailscale_include_package_info:
-        description: "Include package manager state in error reports"
+        description: "Include the package manager and the Tailscale repository files"
         type: bool
         default: true
 
       tailscale_error_log_lines:
-        description: "Maximum lines of log output to include in error reports"
+        description: "Number of lines to include from the service journal and the system log (0 = none)"
         type: int
         default: 50
 
-      # Logging
+      # -----------------------------------------------------------------
+      # 6. Logging
+      # -----------------------------------------------------------------
       tailscale_enable_logging:
-        description: "Enable dedicated logging for Tailscale service (rsyslog + logrotate)"
+        description: "Write Tailscale messages to a dedicated log file (rsyslog and logrotate)"
         type: bool
         default: false
 
@@ -146,42 +126,42 @@ argument_specs:
         default: "/var/log/tailscale"
 
       tailscale_log_file:
-        description: "Main Tailscale log file path"
+        description: "Full path to the log file"
         type: str
         default: "{{ tailscale_log_dir }}/tailscale.log"
 
       tailscale_log_file_permissions:
-        description: "File permissions for log files"
+        description: "Permissions of the log file"
         type: str
         default: "0644"
 
       tailscale_log_dir_permissions:
-        description: "Directory permissions for log directory"
+        description: "Permissions of the log directory"
         type: str
         default: "0755"
 
       tailscale_log_user:
-        description: "Log file ownership user"
+        description: "Owner of the log files (empty = default of the distribution)"
         type: str
-        default: "syslog"
+        default: ""
 
       tailscale_log_group:
-        description: "Log file ownership group"
+        description: "Group of the log files (empty = default of the distribution)"
         type: str
-        default: "adm"
+        default: ""
 
       tailscale_syslog_identifier:
-        description: "Syslog program identifier for filtering"
+        description: "Program name of the service in the system log"
         type: str
         default: "tailscaled"
 
       tailscale_rsyslog_config_file:
-        description: "RSyslog configuration file name"
+        description: "Filename of the rsyslog drop-in file in /etc/rsyslog.d/"
         type: str
         default: "49-tailscale.conf"
 
       tailscale_logrotate_options:
-        description: "Logrotate configuration options"
+        description: "Log rotation settings, options left out keep their default values"
         type: dict
         default:
           enabled: true
@@ -215,14 +195,14 @@ argument_specs:
             description: "Only rotate if log file is not empty"
             type: bool
           copytruncate:
-            description: "Use copytruncate instead of moving files"
+            description: "Truncate the log file in place instead of moving it"
             type: bool
           dateext:
-            description: "Use date extension for rotated files"
+            description: "Add a date to the name of rotated files"
             type: bool
           dateformat:
-            description: "Date format for rotated log files"
+            description: "Date format for rotated files (requires dateext)"
             type: str
           olddir:
-            description: "Directory to move old log files to (empty = same directory)"
+            description: "Directory for rotated files (empty = same directory)"
             type: str
