@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.11](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.9.10...v1.9.11) (2026-12-25)
+
+
+### Bug Fixes
+
+* repair login, uninstall, tags, log rotation and error reporting ([#64](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/64)) ([#65](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/65)) ([34c7c0b](https://github.com/grzegorzfranus/ansible-role-tailscale/commit/34c7c0b2470a52be41e30983bf9de2b72dfb8e15))
+
+
+### Dependencies
+
+* **deps:** bump raven-actions/actionlint from 2.2.0 to 2.3.0 in the minor-and-patch group ([#63](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/63)) ([a89e14e](https://github.com/grzegorzfranus/ansible-role-tailscale/commit/a89e14eba62e432594235dec80c0ade1f53dcb2b))
+
 ## [1.9.10](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.9.9...v1.9.10) (2026-10-19)
 
 
