@@ -11,6 +11,10 @@
   ansible.builtin.command:
     cmd: tailscale status
   register: __tailscale_auth_status
+  # Right after a start the state is not known yet, which looks like a node without a login
+  retries: 10
+  delay: 1
+  until: "'NoState' not in __tailscale_auth_status.stdout | default('')"
   failed_when: false
   changed_when: false
   check_mode: false
@@ -20,7 +24,7 @@
 - name: Tailscale | auth | Authenticate with Tailscale network
   become: true
   ansible.builtin.command:
-    cmd: "tailscale up --auth-key=file:/dev/stdin {{ tailscale_extra_args }}"
+    cmd: "tailscale up --auth-key=file:/dev/stdin {{ __tailscale_login_args }}"
     stdin: "{{ tailscale_auth_key }}"
   register: __tailscale_up_result
   changed_when: __tailscale_up_result.rc == 0

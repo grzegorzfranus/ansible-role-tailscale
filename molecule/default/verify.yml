@@ -158,6 +158,30 @@
       when:
         - ansible_facts['service_mgr'] == 'systemd'
 
+    # --- Version, forwarding and port ---
+    - name: Verify | Assert exact version
+      ansible.builtin.assert:
+        that:
+          - __verify_version_check['stdout_lines'][0] == '1.106.4'
+        fail_msg: "Installed version is {{ __verify_version_check['stdout_lines'][0] }}, expected 1.106.4"
+        success_msg: "Exact version installed"
+
+    - name: Verify | Read kernel forwarding
+      ansible.builtin.command: "sysctl -n net.ipv4.ip_forward net.ipv6.conf.all.forwarding"
+      register: __verify_forwarding
+      changed_when: false
+
+    - name: Verify | Assert kernel forwarding
+      ansible.builtin.assert:
+        that:
+          - __verify_forwarding['stdout_lines'] == ['1', '1']
+        fail_msg: "IP forwarding is not enabled: {{ __verify_forwarding['stdout_lines'] }}"
+        success_msg: "IP forwarding enabled"
+
+    - name: Verify | Assert the daemon runs on the configured port
+      ansible.builtin.command: "pgrep -f 'tailscaled .*--port=41999'"
+      changed_when: false
+
     - name: Verify | All checks completed successfully
       ansible.builtin.debug:
         msg: "All Tailscale verification checks passed"

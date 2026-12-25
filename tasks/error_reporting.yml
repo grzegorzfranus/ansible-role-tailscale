@@ -101,9 +101,11 @@
         active_state: "{{ (__tailscale_service_status.status | default({})).ActiveState | default('unknown') }}"
         unit_file_state: "{{ (__tailscale_service_status.status | default({})).UnitFileState | default('unknown') }}"
       role_configuration:
+        version: "{{ tailscale_version | default('not pinned', true) }}"
         track: "{{ tailscale_track }}"
         service_enabled: "{{ tailscale_service_enabled }}"
         systemctl_start: "{{ tailscale_systemctl_start }}"
+        node_settings: "{{ __tailscale_node_settings }}"
         auth_key_provided: "{{ tailscale_auth_key | length > 0 }}"
         extra_args: "{{ tailscale_extra_args | regex_replace('--(auth-?key|client-secret|id-token)[= ]\\S+', '--\\1=****') }}"
       logs:

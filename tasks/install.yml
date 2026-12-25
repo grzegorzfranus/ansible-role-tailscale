@@ -2,20 +2,68 @@
 # =============================================================================
 # Ansible Role: Tailscale - Tasks: Install
 # =============================================================================
-# Installs the Tailscale package from the configured repository. An installed
-# package is not upgraded.
+# Installs the Tailscale package from the configured repository in the version
+# from tailscale_version. A changed version restarts the service.
 # =============================================================================
 
 - name: Tailscale | install | Install Tailscale package
   become: true
   ansible.builtin.package:
     name: tailscale
-    state: present
+    state: "{{ 'latest' if tailscale_version == 'latest' else 'present' }}"
     update_cache: true
   register: __tailscale_install_result
   retries: 3
   delay: 10
   until: __tailscale_install_result is succeeded
+  when:
+    - tailscale_version in ['', 'latest']
+
+- name: Tailscale | install | Install exact Tailscale version (Debian)
+  become: true
+  ansible.builtin.apt:
+    name: "tailscale={{ tailscale_version }}"
+    state: present
+    allow_downgrade: true
+    update_cache: true
+  register: __tailscale_install_apt_result
+  retries: 3
+  delay: 10
+  until: __tailscale_install_apt_result is succeeded
+  when:
+    - tailscale_version not in ['', 'latest']
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Tailscale | install | Install exact Tailscale version (RedHat)
+  become: true
+  ansible.builtin.dnf:
+    name: "tailscale-{{ tailscale_version }}"
+    state: present
+    allow_downgrade: true
+    update_cache: true
+  register: __tailscale_install_dnf_result
+  retries: 3
+  delay: 10
+  until: __tailscale_install_dnf_result is succeeded
+  when:
+    - tailscale_version not in ['', 'latest']
+    - ansible_facts['os_family'] == 'RedHat'
+
+# The Debian package does not always restart the running service, so the old version would stay active.
+# On a new installation the service is started later, in service.yml.
+- name: Tailscale | install | Restart service after a version change # noqa: no-handler
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ __tailscale_service_name }}"
+    state: restarted
+    daemon_reload: true
+  when:
+    - ansible_facts['service_mgr'] == 'systemd'
+    - __tailscale_present_check.stat.exists
+    - >-
+      __tailscale_install_result is changed or
+      __tailscale_install_apt_result is changed or
+      __tailscale_install_dnf_result is changed
 
 # Justification: Use command module because running the binary is the only way to confirm that it works,
 # and no native Ansible module reads the Tailscale version.

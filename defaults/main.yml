@@ -16,10 +16,11 @@
 # Sections:
 #   1. Authentication
 #   2. Installation
-#   3. Service
-#   4. System Validation
-#   5. Error Reporting
-#   6. Logging
+#   3. Node Settings
+#   4. Service
+#   5. System Validation
+#   6. Error Reporting
+#   7. Logging
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -32,13 +33,23 @@
 # Leave empty to install Tailscale without a login
 tailscale_auth_key: ""
 
-# Additional arguments for the 'tailscale up' command
-# Used only when the node logs in, a later change does not reach a node that is already logged in
-# Examples:
-#   - Set the host name: "--hostname=myserver"
-#   - Offer an exit node: "--advertise-exit-node"
-#   - Accept subnet routes: "--accept-routes"
-#   - Advertise subnets: "--advertise-routes=192.0.2.0/24,198.51.100.0/24"
+# Tags requested for the node (the policy of the tailnet must allow them)
+# Used only when the node logs in, a tag of a logged-in node is changed in the admin console
+# Example:
+#   tailscale_advertise_tags:
+#     - "tag:server"
+tailscale_advertise_tags: []
+
+# URL of a self-hosted control server such as Headscale
+# Leave empty to use Tailscale
+tailscale_login_server: ""
+
+# Time limit for the login in seconds (0 = wait without a limit)
+tailscale_login_timeout: 60
+
+# Additional arguments for the 'tailscale up' command, used only when the node logs in
+# Settings from section 3 belong in their own variables, so a later change reaches a logged-in node
+# Example: "--operator=admin"
 tailscale_extra_args: ""
 
 # -----------------------------------------------------------------------------
@@ -50,6 +61,13 @@ tailscale_extra_args: ""
 # Valid values: present, absent
 tailscale_state: "present"
 
+# Version of the Tailscale package
+# Empty installs the newest version once and never upgrades it
+# latest upgrades to the newest version on every run
+# An exact version is installed as given, also when it is older than the installed one
+# Valid values: "", latest, or a version such as "1.106.6"
+tailscale_version: ""
+
 # Release track of the package repository
 # stable is recommended, unstable contains pre-release versions
 # Valid values: stable, unstable
@@ -59,8 +77,50 @@ tailscale_track: "stable"
 # Packages the role itself needs are installed automatically
 tailscale_prerequisites: []
 
+# Log the node out and delete its state in /var/lib/tailscale when tailscale_state is absent
+# The node needs a new auth key afterwards, this cannot be undone
+tailscale_remove_state: false
+
 # -----------------------------------------------------------------------------
-# 3. Service
+# 3. Node Settings
+# -----------------------------------------------------------------------------
+# Settings of the node in the tailnet, applied at the login and on every later run
+# null = not managed by the role, the current value on the host stays
+# Managed settings need Tailscale 1.100 or newer
+
+# Name of the node in the tailnet ("" = host name of the system)
+tailscale_hostname: null
+
+# Use the DNS settings of the tailnet
+tailscale_accept_dns: null
+
+# Use subnet routes advertised by other nodes
+tailscale_accept_routes: null
+
+# Subnets this node makes reachable for the tailnet ([] = none)
+# The routes must also be approved in the admin console or by the policy
+# Example:
+#   tailscale_advertise_routes:
+#     - "192.0.2.0/24"
+#     - "2001:db8::/32"
+tailscale_advertise_routes: null
+
+# Offer this node as an exit node for internet traffic
+tailscale_advertise_exit_node: null
+
+# Run the Tailscale SSH server, access is controlled by the policy of the tailnet
+tailscale_ssh: null
+
+# Block incoming connections from the tailnet
+tailscale_shields_up: null
+
+# Enable IPv4 and IPv6 forwarding in the kernel, needed by subnet routers and exit nodes
+# WARNING: With IPv6 forwarding the kernel ignores router advertisements unless accept_ra is 2,
+# which can remove the IPv6 default route of a host without a static one.
+tailscale_enable_forwarding: false
+
+# -----------------------------------------------------------------------------
+# 4. Service
 # -----------------------------------------------------------------------------
 # Startup of the tailscaled systemd service
 
@@ -73,8 +133,16 @@ tailscale_service_enabled: true
 # Valid values: auto, true, false
 tailscale_systemctl_start: "auto"
 
+# UDP port of tailscaled for direct connections (null = not managed, 0 = random port)
+# The package default is 41641
+tailscale_port: null
+
+# Additional flags of the tailscaled daemon (null = not managed, "" = none)
+# Example: "--no-logs-no-support"
+tailscale_daemon_flags: null
+
 # -----------------------------------------------------------------------------
-# 4. System Validation
+# 5. System Validation
 # -----------------------------------------------------------------------------
 # Checks of the host before the installation (the operating system is always checked)
 
@@ -92,7 +160,7 @@ tailscale_validate_connectivity: true
 tailscale_connectivity_timeout: 10
 
 # -----------------------------------------------------------------------------
-# 5. Error Reporting
+# 6. Error Reporting
 # -----------------------------------------------------------------------------
 # Report written to /tmp on the control node when an installation task fails
 
@@ -112,7 +180,7 @@ tailscale_include_package_info: true
 tailscale_error_log_lines: 50
 
 # -----------------------------------------------------------------------------
-# 6. Logging
+# 7. Logging
 # -----------------------------------------------------------------------------
 # Optional dedicated log file, written by rsyslog and rotated by logrotate
 

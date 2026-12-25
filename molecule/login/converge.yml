@@ -1,0 +1,24 @@
+---
+# Tailscale Molecule — Converge for login scenario.
+
+- name: Molecule | Converge (login)
+  hosts: all
+
+  pre_tasks:
+    - name: Converge | Read auth key
+      ansible.builtin.slurp:
+        src: /root/molecule-auth-key
+      register: __auth_key
+
+  vars:
+    tailscale_auth_key: "{{ __auth_key['content'] | b64decode | trim }}"
+    tailscale_login_server: "http://127.0.0.1:8080"
+    tailscale_validate_connectivity: false
+    tailscale_hostname: "molecule-node"
+    tailscale_accept_dns: false
+    tailscale_advertise_routes:
+      - "198.51.100.0/24"
+      - "192.0.2.0/24"
+
+  roles:
+    - role: ../../..

@@ -75,3 +75,20 @@
         fail_msg: "DNF repository still present"
       when:
         - ansible_facts['pkg_mgr'] == 'dnf'
+
+    # --- Node state ---
+    - name: Verify | Check node state files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: __verify_state
+      loop:
+        - /var/lib/tailscale
+        - /var/cache/tailscale
+        - /etc/default/tailscaled
+
+    - name: Verify | Assert node state removed
+      ansible.builtin.assert:
+        that:
+          - __verify_state['results'] | selectattr('stat.exists') | length == 0
+        success_msg: "Node state removed"
+        fail_msg: "Node state still present"

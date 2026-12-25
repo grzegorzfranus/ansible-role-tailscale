@@ -30,6 +30,19 @@
     fail_msg: "Invalid tailscale_extra_args '{{ tailscale_extra_args }}'. Allowed: letters, digits, spaces and = . , _ - / : [ ]"
     success_msg: "Extra arguments validated"
 
+- name: Tailscale | assert | Validate login settings
+  ansible.builtin.assert:
+    that:
+      - tailscale_advertise_tags is sequence
+      - tailscale_advertise_tags is not string
+      - tailscale_advertise_tags | reject('match', '^tag:[a-zA-Z][a-zA-Z0-9-]*$') | length == 0
+      - tailscale_login_server is match('^(https?://[a-zA-Z0-9.:/_\-]+)?$')
+      - tailscale_login_timeout | int >= 0
+    fail_msg: >-
+      Invalid login settings. tailscale_advertise_tags must be a list of names starting with 'tag:',
+      tailscale_login_server must be empty or an HTTP(S) URL, and tailscale_login_timeout must be 0 or more.
+    success_msg: "Login settings validated: tags={{ tailscale_advertise_tags | join(',') }}, timeout={{ tailscale_login_timeout }}s"
+
 # --- Section 2: Installation ---
 
 - name: Tailscale | assert | Validate installation settings
@@ -39,22 +52,56 @@
       - tailscale_track in ['stable', 'unstable']
       - tailscale_prerequisites is sequence
       - tailscale_prerequisites is not string
+      - tailscale_version is match('^(latest|[0-9]+\.[0-9]+\.[0-9]+)?$')
+      - tailscale_remove_state is boolean
     fail_msg: >-
       Invalid installation settings. tailscale_state must be present or absent, tailscale_track must be
-      stable or unstable, and tailscale_prerequisites must be a list.
+      stable or unstable, tailscale_prerequisites must be a list, tailscale_version must be empty, latest or
+      X.Y.Z, and tailscale_remove_state must be a boolean.
     success_msg: "Installation settings validated: state={{ tailscale_state }}, track={{ tailscale_track }}"
 
-# --- Section 3: Service ---
+# --- Section 3: Node Settings ---
+
+- name: Tailscale | assert | Validate node settings
+  ansible.builtin.assert:
+    that:
+      - tailscale_hostname is none or tailscale_hostname is match('^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)?$')
+      - tailscale_accept_dns is none or tailscale_accept_dns is boolean
+      - tailscale_accept_routes is none or tailscale_accept_routes is boolean
+      - tailscale_advertise_routes is none or (tailscale_advertise_routes is sequence and tailscale_advertise_routes is not string)
+      - tailscale_advertise_routes | default([], true) | reject('match', '^[0-9a-f.:]+/[0-9]{1,3}$') | length == 0
+      - tailscale_advertise_exit_node is none or tailscale_advertise_exit_node is boolean
+      - tailscale_ssh is none or tailscale_ssh is boolean
+      - tailscale_shields_up is none or tailscale_shields_up is boolean
+      - tailscale_enable_forwarding is boolean
+    fail_msg: >-
+      Invalid node settings. tailscale_hostname must be a single DNS label, tailscale_advertise_routes must be a list
+      of subnets in CIDR notation (IPv6 in lower case), and the other settings must be true, false or null.
+    success_msg: "Node settings validated: managed={{ __tailscale_node_settings.keys() | join(',') | default('none', true) }}"
+
+- name: Tailscale | assert | Validate that settings are not repeated in extra arguments
+  ansible.builtin.assert:
+    that:
+      - tailscale_extra_args is not search('(^|\s)--?' ~ item ~ '(=|\s|$)')
+    fail_msg: "--{{ item }} is set in tailscale_extra_args and in its own variable. Remove it from tailscale_extra_args."
+    success_msg: "--{{ item }} is set in one place"
+  loop: "{{ __tailscale_node_settings.keys() | list }}"
+
+# --- Section 4: Service ---
 
 - name: Tailscale | assert | Validate service settings
   ansible.builtin.assert:
     that:
       - tailscale_service_enabled is boolean
       - tailscale_systemctl_start | string | lower in ['auto', 'true', 'false']
-    fail_msg: "Invalid service settings. tailscale_service_enabled must be a boolean, tailscale_systemctl_start must be auto, true or false."
+      - tailscale_port is none or (tailscale_port | string is match('^[0-9]+$') and tailscale_port | int <= 65535)
+      - tailscale_daemon_flags is none or tailscale_daemon_flags is match('^[a-zA-Z0-9=.,_\-\s/:\[\]]*$')
+    fail_msg: >-
+      Invalid service settings. tailscale_service_enabled must be a boolean, tailscale_systemctl_start must be auto,
+      true or false, tailscale_port must be 0-65535 or null, and tailscale_daemon_flags must not contain quotes.
     success_msg: "Service settings validated: enabled={{ tailscale_service_enabled }}, start={{ tailscale_systemctl_start }}"
 
-# --- Section 4: System Validation ---
+# --- Section 5: System Validation ---
 
 - name: Tailscale | assert | Validate system validation settings
   ansible.builtin.assert:
@@ -66,7 +113,7 @@
     fail_msg: "Invalid system validation settings. Flags must be booleans, tailscale_connectivity_timeout must be a positive integer."
     success_msg: "System validation settings validated: timeout={{ tailscale_connectivity_timeout }}s"
 
-# --- Section 5: Error Reporting ---
+# --- Section 6: Error Reporting ---
 
 - name: Tailscale | assert | Validate error reporting settings
   ansible.builtin.assert:
@@ -79,7 +126,7 @@
     fail_msg: "Invalid error reporting settings. Flags must be booleans, tailscale_error_log_lines must be 0 or more."
     success_msg: "Error reporting settings validated: enabled={{ tailscale_enhanced_error_reporting }}"
 
-# --- Section 6: Logging ---
+# --- Section 7: Logging ---
 
 - name: Tailscale | assert | Validate logging settings
   ansible.builtin.assert:

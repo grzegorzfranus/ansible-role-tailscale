@@ -10,12 +10,14 @@ This Ansible role installs [Tailscale](https://tailscale.com/) from the official
 
 - 📦 **Official Packages**: APT (deb822) and DNF repositories of Tailscale with signature checks, `stable` or `unstable` track
 - 🔐 **Protected Login**: The auth key is passed on standard input, so it never appears in the process list or in the Ansible output
-- 🛰️ **Any Node Type**: Subnet routers, exit nodes, tags, and Tailscale SSH through arguments of `tailscale up`
-- ⚙️ **Service Control**: Separate settings for the start at boot and the start during the role run
+- 🛰️ **Node Settings**: Host name, DNS, subnet routes, exit node, Tailscale SSH, and shields up, applied also to a node that is already logged in
+- 📌 **Version Control**: Install once, follow the newest version, or keep an exact version
+- 🔀 **IP Forwarding**: Optional kernel settings for subnet routers and exit nodes
+- ⚙️ **Service Control**: Start at boot, start during the role run, port, and flags of the daemon
 - 📁 **Dedicated Logging**: Optional log file written by rsyslog and rotated by logrotate
 - 🔍 **Validation**: Checks of the operating system, variables, architecture, and connection before the installation
 - 🧪 **Error Reports**: A report with the failed task, service state, and logs on the control node after a failed installation
-- 🧹 **Uninstall**: `tailscale_state: absent` removes the service, packages, repository, and logging configuration
+- 🧹 **Uninstall**: `tailscale_state: absent` removes the service, packages, repository, and configuration, optionally with a logout and the node state
 
 ## 🎯 Architecture
 
@@ -31,16 +33,18 @@ Tailscale control server (login, keys, policy)
 
 ### Files on the Host
 
-| Path                                                    | Content                                          | When                             |
-| ------------------------------------------------------- | ------------------------------------------------ | -------------------------------- |
-| `/etc/apt/sources.list.d/tailscale.sources`             | APT repository                                   | Ubuntu, Debian                   |
-| `/usr/share/keyrings/tailscale-archive-keyring.gpg`     | Repository signing key                           | Ubuntu, Debian                   |
-| `/etc/yum.repos.d/tailscale-stable.repo`                | DNF repository (signing key in the RPM database) | EL                               |
-| `/var/lib/tailscale/`                                   | Node state, created by Tailscale                 | Always                           |
-| `/etc/rsyslog.d/49-tailscale.conf`                      | Selection of Tailscale messages                  | `tailscale_enable_logging: true` |
-| `/etc/logrotate.d/tailscale`                            | Log rotation                                     | `tailscale_enable_logging: true` |
-| `/etc/systemd/system/tailscaled.service.d/logging.conf` | Program name for the system log                  | `tailscale_enable_logging: true` |
-| `/var/log/tailscale/tailscale.log`                      | Dedicated log file                               | `tailscale_enable_logging: true` |
+| Path                                                    | Content                                                | When                                                    |
+| ------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------- |
+| `/etc/apt/sources.list.d/tailscale.sources`             | APT repository                                         | Ubuntu, Debian                                          |
+| `/usr/share/keyrings/tailscale-archive-keyring.gpg`     | Repository signing key                                 | Ubuntu, Debian                                          |
+| `/etc/yum.repos.d/tailscale-stable.repo`                | DNF repository (signing key in the RPM database)       | EL                                                      |
+| `/etc/default/tailscaled`                               | Port and flags of the daemon, installed by the package | Changed with `tailscale_port`, `tailscale_daemon_flags` |
+| `/var/lib/tailscale/`                                   | Node state, created by Tailscale                       | Always                                                  |
+| `/etc/rsyslog.d/49-tailscale.conf`                      | Selection of Tailscale messages                        | `tailscale_enable_logging: true`                        |
+| `/etc/logrotate.d/tailscale`                            | Log rotation                                           | `tailscale_enable_logging: true`                        |
+| `/etc/systemd/system/tailscaled.service.d/logging.conf` | Program name for the system log                        | `tailscale_enable_logging: true`                        |
+| `/var/log/tailscale/tailscale.log`                      | Dedicated log file                                     | `tailscale_enable_logging: true`                        |
+| `/etc/sysctl.d/99-tailscale-forwarding.conf`            | IP forwarding                                          | `tailscale_enable_forwarding: true`                     |
 
 ## 📋 Requirements
 
@@ -124,13 +128,31 @@ tailscale_service_enabled: true
 tailscale_enable_logging: false
 ```
 
-### Login Arguments
+### Node Settings
 
-`tailscale_extra_args` is passed to `tailscale up` only when the node logs in. A later change does not reach a node that is already logged in. Change such a node with `tailscale set`, for example:
+Settings of the node have their own variables. They are used at the login. On every later run the role compares them with the current settings and changes only the differences:
 
-```bash
-sudo tailscale set --advertise-routes=192.0.2.0/24,198.51.100.0/24
+```yaml
+tailscale_hostname: "router-1"
+tailscale_accept_dns: false
+tailscale_advertise_routes:
+  - "192.0.2.0/24"
+  - "198.51.100.0/24"
 ```
+
+A setting that is `null` (the default) is not managed: the role leaves the value on the host as it is. Managed settings need Tailscale 1.100 or newer and a node that is logged in.
+
+Tags, the control server, and `tailscale_extra_args` are used only when the node logs in. A setting must not appear both in its variable and in `tailscale_extra_args`; the role stops with a message in that case.
+
+### Version
+
+| `tailscale_version` | Installation                | Later runs                                                 |
+| ------------------- | --------------------------- | ---------------------------------------------------------- |
+| `""` (default)      | Newest version              | The installed version stays                                |
+| `latest`            | Newest version              | Upgrade to the newest version                              |
+| `"1.106.6"`         | Exactly this version        | Upgrade or downgrade to this version                       |
+
+A version change restarts `tailscaled`, which interrupts connections through Tailscale for a moment. The role does not hold the package: another tool that upgrades all packages can still upgrade it until the next run of the role.
 
 ### Dedicated Logging
 
@@ -150,18 +172,38 @@ Tailscale messages then go to `/var/log/tailscale/tailscale.log` and no longer a
 
 ### Authentication
 
-| Variable               | Description                                                                               | Default |
-| ---------------------- | ----------------------------------------------------------------------------------------- | ------- |
-| `tailscale_auth_key`   | Authentication key used to join the tailnet. Empty = no login. Store it in Ansible Vault. | `""`    |
-| `tailscale_extra_args` | Additional arguments for `tailscale up`, used only when the node logs in                  | `""`    |
+| Variable                   | Description                                                                                                | Default |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------- | ------- |
+| `tailscale_auth_key`       | Authentication key used to join the tailnet. Empty = no login. Store it in Ansible Vault.                  | `""`    |
+| `tailscale_advertise_tags` | Tags requested for the node, e.g. `tag:server`. Used only when the node logs in.                           | `[]`    |
+| `tailscale_login_server`   | URL of a self-hosted control server such as Headscale. Empty = Tailscale. Used only when the node logs in. | `""`    |
+| `tailscale_login_timeout`  | Time limit for the login in seconds (`0` = wait without a limit)                                           | `60`    |
+| `tailscale_extra_args`     | Additional arguments for `tailscale up`, used only when the node logs in                                   | `""`    |
 
 ### Installation
 
 | Variable                  | Description                                                                                                  | Default     |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------- |
 | `tailscale_state`         | Whether Tailscale is installed or removed: `present`, `absent`                                               | `"present"` |
+| `tailscale_version`       | Version of the package: empty (install once), `latest`, or an exact version                                  | `""`        |
 | `tailscale_track`         | Release track of the package repository: `stable`, `unstable` (pre-release versions)                         | `"stable"`  |
 | `tailscale_prerequisites` | Additional packages to install before Tailscale. Packages the role itself needs are installed automatically. | `[]`        |
+| `tailscale_remove_state`  | Log the node out and delete its state when `tailscale_state` is `absent`. Cannot be undone.                  | `false`     |
+
+### Node Settings
+
+`null` = not managed by the role.
+
+| Variable                        | Description                                                                            | Default |
+| ------------------------------- | -------------------------------------------------------------------------------------- | ------- |
+| `tailscale_hostname`            | Name of the node in the tailnet (`""` = host name of the system)                       | `null`  |
+| `tailscale_accept_dns`          | Use the DNS settings of the tailnet                                                    | `null`  |
+| `tailscale_accept_routes`       | Use subnet routes advertised by other nodes                                            | `null`  |
+| `tailscale_advertise_routes`    | Subnets this node makes reachable for the tailnet (`[]` = none). IPv6 in lower case.   | `null`  |
+| `tailscale_advertise_exit_node` | Offer this node as an exit node for internet traffic                                   | `null`  |
+| `tailscale_ssh`                 | Run the Tailscale SSH server                                                           | `null`  |
+| `tailscale_shields_up`          | Block incoming connections from the tailnet                                            | `null`  |
+| `tailscale_enable_forwarding`   | Enable IPv4 and IPv6 forwarding in the kernel, needed by subnet routers and exit nodes | `false` |
 
 ### Service
 
@@ -169,6 +211,8 @@ Tailscale messages then go to `/var/log/tailscale/tailscale.log` and no longer a
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `tailscale_service_enabled` | Enable automatic service start on system boot                                                                                                      | `true`   |
 | `tailscale_systemctl_start` | Start of the service during the role run: `auto` (when `tailscale_service_enabled` is `true`), `true`, `false`. The login needs a running service. | `"auto"` |
+| `tailscale_port`            | UDP port of `tailscaled` for direct connections (`null` = not managed, `0` = random)                                                               | `null`   |
+| `tailscale_daemon_flags`    | Additional flags of the `tailscaled` daemon (`null` = not managed)                                                                                 | `null`   |
 
 ### System Validation
 
@@ -226,7 +270,7 @@ Options left out of `tailscale_logrotate_options` keep their default values.
 | `validate`     | Checks of variables and the host. They run with every tag.               |
 | `requirements` | Prerequisite packages and the package repository                         |
 | `install`      | Prerequisite packages, the package repository, and the Tailscale package |
-| `configure`    | Service, logging, and login                                              |
+| `configure`    | Service, logging, forwarding, login, and node settings                                              |
 | `setup`        | All installation and configuration tasks                                 |
 
 ## 📌 Role Properties
@@ -237,7 +281,7 @@ Options left out of `tailscale_logrotate_options` keep their default values.
 | **Atomic**       | ❌ No        | A failure mid-execution may leave the system in an intermediate state (e.g., repository configured but package not installed). Run the role again after fixing the cause. |
 | **Check Mode**   | ✅ Supported | On a host without Tailscale only the validation and the prerequisites are simulated, because the later steps depend on the installed package. The login is skipped.       |
 | **Diff Mode**    | ✅ Supported | Template tasks support diff mode for change preview.                                                                                                                      |
-| **Upgrade-Safe** | ✅ Yes       | An installed package is not upgraded by the role. Upgrades come from the package manager of the host.                                                                     |
+| **Upgrade-Safe** | ✅ Yes       | The installed version changes only when `tailscale_version` is `latest` or an exact version. The node stays logged in.                                                    |
 
 ## 📤 Role Output
 
@@ -265,6 +309,9 @@ tailscale status
 
 # Addresses of this node
 tailscale ip
+
+# Current settings
+tailscale get
 ```
 
 ### Check the Connection
@@ -308,19 +355,13 @@ sudo tail /var/log/tailscale/tailscale.log
     - role: grzegorzfranus.tailscale
 ```
 
-Running the role with `absent` on a host without Tailscale changes nothing. Two things stay and have to be removed by hand:
+Running the role with `absent` on a host without Tailscale changes nothing. By default the node state in `/var/lib/tailscale` stays on the host, so a later installation continues as the same node.
 
-- The node state in `/var/lib/tailscale` on the host
-- The node in the [admin console](https://login.tailscale.com/admin/machines)
+To remove the node completely, set `tailscale_remove_state: true` as well. The role then logs the node out, which invalidates its key, and deletes the state. This cannot be undone: a new login needs a new auth key. The entry of the node stays in the [admin console](https://login.tailscale.com/admin/machines) until it is removed there.
 
 ### Roll-back Capabilities
 
-This role **does not** support automatic rollback or a pinned version. To revert to a previous version:
-
-1. Install it with the package manager, e.g. `sudo apt install --allow-downgrades tailscale=<version>` or `sudo dnf downgrade tailscale-<version>`
-2. Hold the package if the host is upgraded automatically, e.g. `sudo apt-mark hold tailscale`
-
-The role leaves an installed version in place.
+This role **does not** support automatic rollback. To revert to a previous version, set `tailscale_version` to that version and run the role again. The node stays logged in.
 
 ## 🔧 Troubleshooting
 
@@ -335,7 +376,16 @@ sudo tailscale up
 ### Other Nodes Cannot Reach an Advertised Subnet
 
 - Approve the route in the admin console or with `autoApprovers` in the policy
-- Enable IP forwarding on the subnet router (`net.ipv4.ip_forward`, `net.ipv6.conf.all.forwarding`); this role does not set it
+- Set `tailscale_enable_forwarding: true` on the subnet router, or enable forwarding in another way
+- Set `tailscale_accept_routes: true` on Linux nodes that should use the route
+
+### IPv6 Default Route Is Missing After Enabling Forwarding
+
+With IPv6 forwarding the kernel ignores router advertisements unless `accept_ra` is `2`. On a host that gets its IPv6 route this way, set it for the interface:
+
+```bash
+sudo sysctl -w net.ipv6.conf.eth0.accept_ra=2
+```
 
 ### Service Does Not Start
 
@@ -369,7 +419,7 @@ Runs on every pull request to `main` that is not a draft. A new push to the same
    - **Lint** — `yamllint` and `ansible-lint` (`ansible-lint.yml`)
    - **Galaxy Metadata Validation** — verifies `meta/main.yml` schema and requirements (`ansible-meta-validate.yml`)
    - **Security Scanning** — TruffleHog secret detection and Trivy IaC scanning (`ansible-security.yml`)
-   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `tags` and `uninstall` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12, Rocky Linux 10 and Rocky Linux 9 (24 jobs, `ansible-molecule.yml`)
+   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `login`, `tags` and `uninstall` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12, Rocky Linux 10 and Rocky Linux 9 (30 jobs, `ansible-molecule.yml`)
    - **SBOM** — a CycloneDX SBOM generated by Trivy and uploaded as a workflow artifact (`ansible-sbom.yml`)
 5. **Merge Check Gate** — single status check required by the repository ruleset; fails when any of the jobs above fails or is cancelled
 
@@ -415,10 +465,12 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
   hosts: subnet_routers
   vars:
     tailscale_auth_key: "{{ vault_tailscale_auth_key }}"
-    tailscale_extra_args: >-
-      --hostname={{ inventory_hostname_short }}
-      --advertise-routes=192.0.2.0/24,198.51.100.0/24
-      --accept-dns=false
+    tailscale_hostname: "{{ inventory_hostname_short }}"
+    tailscale_accept_dns: false
+    tailscale_advertise_routes:
+      - "192.0.2.0/24"
+      - "198.51.100.0/24"
+    tailscale_enable_forwarding: true
 
   roles:
     - role: grzegorzfranus.tailscale
@@ -432,7 +484,8 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
   hosts: exit_nodes
   vars:
     tailscale_auth_key: "{{ vault_tailscale_auth_key }}"
-    tailscale_extra_args: "--advertise-exit-node"
+    tailscale_advertise_exit_node: true
+    tailscale_enable_forwarding: true
 
   roles:
     - role: grzegorzfranus.tailscale
@@ -446,7 +499,25 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
   hosts: servers
   vars:
     tailscale_auth_key: "{{ vault_tailscale_auth_key }}"
-    tailscale_extra_args: "--advertise-tags=tag:server --ssh --accept-routes=false"
+    tailscale_advertise_tags:
+      - "tag:server"
+    tailscale_ssh: true
+    tailscale_accept_routes: false
+
+  roles:
+    - role: grzegorzfranus.tailscale
+```
+
+### Pinned Version and Fixed Port
+
+```yaml
+---
+- name: Install an exact Tailscale version
+  hosts: servers
+  vars:
+    tailscale_auth_key: "{{ vault_tailscale_auth_key }}"
+    tailscale_version: "1.106.6"
+    tailscale_port: 41641
 
   roles:
     - role: grzegorzfranus.tailscale
@@ -479,7 +550,21 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
   hosts: all
   vars:
     tailscale_auth_key: "{{ vault_headscale_auth_key }}"
-    tailscale_extra_args: "--login-server=https://headscale.example.com"
+    tailscale_login_server: "https://headscale.example.com"
+
+  roles:
+    - role: grzegorzfranus.tailscale
+```
+
+### Complete Removal
+
+```yaml
+---
+- name: Remove Tailscale with the node state
+  hosts: retired_servers
+  vars:
+    tailscale_state: absent
+    tailscale_remove_state: true
 
   roles:
     - role: grzegorzfranus.tailscale
@@ -511,14 +596,19 @@ ansible-role-tailscale/
 ├── README.md                          # This documentation
 ├── release-please-config.json         # Release Please configuration
 ├── defaults/
-│   └── main.yml                      # Default variables (6 sections)
+│   └── main.yml                      # Default variables (7 sections)
 ├── handlers/
 │   └── main.yml                      # Daemon-reload and service restarts
 ├── meta/
 │   ├── argument_specs.yml            # Argument specification (types and choices)
 │   └── main.yml                      # Galaxy metadata
 ├── molecule/
-│   ├── default/                      # Default test scenario
+│   ├── default/                      # Exact version, forwarding and port
+│   │   ├── molecule.yml
+│   │   ├── converge.yml
+│   │   ├── prepare.yml
+│   │   └── verify.yml
+│   ├── login/                        # Login to a local control server and node settings
 │   │   ├── molecule.yml
 │   │   ├── converge.yml
 │   │   ├── prepare.yml
@@ -539,7 +629,7 @@ ansible-role-tailscale/
 │       ├── prepare.yml
 │       └── verify.yml
 ├── tasks/
-│   ├── main.yml                      # Task orchestration (include_vars → assert → ... → auth)
+│   ├── main.yml                      # Task orchestration (include_vars → assert → ... → settings)
 │   ├── assert.yml                    # OS and variable validation
 │   ├── validate.yml                  # Architecture and connection checks
 │   ├── prerequisites.yml             # Prerequisite packages
@@ -550,7 +640,9 @@ ansible-role-tailscale/
 │   ├── service.yml                   # Service startup
 │   ├── logging.yml                   # Dedicated logging
 │   ├── logging_remove.yml            # Removal of the dedicated logging
+│   ├── forwarding.yml                # IP forwarding
 │   ├── auth.yml                      # Login to the tailnet
+│   ├── settings.yml                  # Node settings
 │   ├── remove.yml                    # Uninstall
 │   └── error_reporting.yml           # Error report after a failed task
 ├── templates/
@@ -558,6 +650,8 @@ ansible-role-tailscale/
 │   │   └── tailscale.j2              # Log rotation configuration
 │   ├── rsyslog/
 │   │   └── tailscale.conf.j2         # Selection of Tailscale messages
+│   ├── sysctl/
+│   │   └── forwarding.conf.j2        # Kernel forwarding
 │   └── systemd/
 │       └── logging.conf.j2           # Service override for logging
 └── vars/

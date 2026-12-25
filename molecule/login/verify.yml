@@ -1,0 +1,47 @@
+---
+# Tailscale Molecule — Verify login scenario results.
+
+- name: Molecule | Verify (login)
+  hosts: all
+  gather_facts: true
+
+  vars:
+    tailscale_auth_key: ""
+    tailscale_validate_connectivity: false
+    tailscale_hostname: "molecule-node"
+    tailscale_accept_dns: false
+    tailscale_advertise_routes:
+      - "198.51.100.0/24"
+      - "192.0.2.0/24"
+
+  tasks:
+    - name: Verify | Test that the node is logged in
+      ansible.builtin.command: "tailscale status"
+      changed_when: false
+
+    # --- Settings changed on the host are restored by the next run of the role ---
+    - name: Verify | Change node settings by hand
+      ansible.builtin.command: "tailscale set --hostname=changed-by-hand --advertise-routes= --shields-up"
+      changed_when: true
+
+    - name: Verify | Run role again
+      ansible.builtin.include_role:
+        name: ../../..
+
+    - name: Verify | Read node settings
+      ansible.builtin.command: "tailscale get --json"
+      register: __verify_settings
+      changed_when: false
+
+    - name: Verify | Assert node settings
+      ansible.builtin.assert:
+        that:
+          - __settings['hostname'] == 'molecule-node'
+          - __settings['accept-dns'] is false
+          - __settings['advertise-routes'].split(',') | sort == ['192.0.2.0/24', '198.51.100.0/24']
+          # Not managed by the role, so the change made by hand stays
+          - __settings['shields-up'] is true
+        fail_msg: "Unexpected node settings: {{ __settings }}"
+        success_msg: "Node settings applied"
+      vars:
+        __settings: "{{ __verify_settings['stdout'] | from_json }}"

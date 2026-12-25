@@ -1,0 +1,49 @@
+---
+# =============================================================================
+# Ansible Role: Tailscale - Tasks: Forwarding
+# =============================================================================
+# Enables or disables IP forwarding for subnet routers and exit nodes. When the
+# option is turned off, the running kernel keeps its values until a reboot.
+# =============================================================================
+
+- name: Tailscale | forwarding | Create sysctl directory
+  become: true
+  ansible.builtin.file:
+    path: "{{ __tailscale_sysctl_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - tailscale_enable_forwarding | bool
+
+- name: Tailscale | forwarding | Configure kernel forwarding
+  become: true
+  ansible.builtin.template:
+    src: sysctl/forwarding.conf.j2
+    dest: "{{ __tailscale_sysctl_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: __tailscale_sysctl_file
+  when:
+    - tailscale_enable_forwarding | bool
+
+# Justification: Use command module because ansible.posix.sysctl would add a collection dependency
+# for loading a single file. Applied at once, so the node can forward right after the login.
+- name: Tailscale | forwarding | Load kernel settings # noqa: no-handler
+  become: true
+  ansible.builtin.command:
+    cmd: "sysctl -p {{ __tailscale_sysctl_path }}"
+  changed_when: true
+  when:
+    - tailscale_enable_forwarding | bool
+    - __tailscale_sysctl_file is changed
+
+- name: Tailscale | forwarding | Remove kernel forwarding configuration
+  become: true
+  ansible.builtin.file:
+    path: "{{ __tailscale_sysctl_path }}"
+    state: absent
+  when:
+    - not tailscale_enable_forwarding | bool

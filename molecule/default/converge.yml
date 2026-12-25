@@ -35,8 +35,10 @@
 
   vars:
     tailscale_auth_key: ""
-    # Validated by the role even when no login takes place
-    tailscale_extra_args: "--advertise-routes=192.0.2.0/24,198.51.100.0/24"
+    # Older than the newest version, so the test shows that the pin works
+    tailscale_version: "1.106.4"
+    tailscale_enable_forwarding: true
+    tailscale_port: 41999
     tailscale_enhanced_error_reporting: true
     tailscale_track: "stable"
     tailscale_service_enabled: true
