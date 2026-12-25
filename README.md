@@ -55,6 +55,7 @@ List of officially supported operating systems for this role:
 | Ubuntu | 24.04 (Noble) | ![✓](https://img.shields.io/badge/✓-brightgreen.svg) |
 | Debian | 13 (Trixie)   | ![✓](https://img.shields.io/badge/✓-brightgreen.svg) |
 | Debian | 12 (Bookworm) | ![✓](https://img.shields.io/badge/✓-brightgreen.svg) |
+| EL (RHEL, Rocky, Alma, Oracle) | 10 | ![✓](https://img.shields.io/badge/✓-brightgreen.svg) |
 | EL (RHEL, Rocky, Alma, Oracle) | 9 | ![✓](https://img.shields.io/badge/✓-brightgreen.svg) |
 
 > **Note**: EL 8 is not supported — `python3-dnf` bindings are compiled for Python 3.6, which is incompatible with ansible-core >= 2.17. Use EL 9 or newer.
@@ -254,8 +255,8 @@ With this configuration, Tailscale logs will be directed to `/var/log/tailscale/
 | `tailscale_log_file` | Main Tailscale log file path | `"{{ tailscale_log_dir }}/tailscale.log"` |
 | `tailscale_log_file_permissions` | File permissions for log files (readable by system users) | `"0644"` |
 | `tailscale_log_dir_permissions` | Directory permissions for log directory | `"0755"` |
-| `tailscale_log_user` | Log file ownership user (overridden by OS-specific vars on Debian 12, Debian 13 and EL9: `root`) | `"syslog"` |
-| `tailscale_log_group` | Log file ownership group (overridden by OS-specific vars on EL9: `root`; Debian 12 and Debian 13 use `adm`) | `"adm"` |
+| `tailscale_log_user` | Log file ownership user (overridden by OS-specific vars on Debian 12, Debian 13, EL9 and EL10: `root`) | `"syslog"` |
+| `tailscale_log_group` | Log file ownership group (overridden by OS-specific vars on EL9 and EL10: `root`; Debian 12 and Debian 13 use `adm`) | `"adm"` |
 | `tailscale_syslog_identifier` | Syslog program identifier for filtering | `"tailscaled"` |
 | `tailscale_rsyslog_config_file` | RSyslog configuration file name | `"49-tailscale.conf"` |
 
@@ -415,12 +416,12 @@ This role **does not** support automatic rollback to a previous Tailscale versio
 - Uses the modern keyring method exclusively (no legacy `apt-key`).
 - Repository URLs and GPG key paths are managed internally via `include_vars`.
 
-### RedHat-family systems (Rocky Linux 9, RHEL 9, AlmaLinux 9)
+### RedHat-family systems (Rocky Linux, RHEL, AlmaLinux 9 and 10)
 
 - Configured via `yum_repository` module with GPG checking enabled.
 - GPG key imported via `rpm_key` module with retry logic.
-- Uses the official Tailscale RHEL 9 repository (`pkgs.tailscale.com/stable/rhel/9/`).
-- All EL9 derivatives share the same binary-compatible repository.
+- Uses the official Tailscale repository of the major version (`pkgs.tailscale.com/stable/rhel/9/` or `rhel/10/`).
+- All derivatives of a major version share the same binary-compatible repository.
 
 ## 🔧 Troubleshooting
 
@@ -476,14 +477,14 @@ ls -l /usr/share/keyrings/tailscale-archive-keyring.gpg
 sudo apt update
 sudo apt install tailscale
 
-# Verify repository configuration (EL9)
+# Verify repository configuration (EL)
 sudo dnf repolist tailscale-stable
 cat /etc/yum.repos.d/tailscale-stable.repo
 
-# Check RPM GPG key (EL9)
+# Check RPM GPG key (EL)
 rpm -qa gpg-pubkey* | xargs rpm -qi | grep -i tailscale
 
-# Manual package refresh (EL9)
+# Manual package refresh (EL)
 sudo dnf makecache
 sudo dnf install tailscale
 ```
@@ -591,7 +592,7 @@ ansible-role-tailscale/
 │   ├── install.yml          # Package installation
 │   ├── repository.yml       # Repository configuration (OS-family dispatcher)
 │   ├── repository_debian.yml # APT repository configuration (Debian/Ubuntu)
-│   ├── repository_redhat.yml # DNF repository configuration (EL9)
+│   ├── repository_redhat.yml # DNF repository configuration (EL9, EL10)
 │   ├── service.yml          # Service management
 │   ├── validate.yml         # System validation and diagnostics
 │   ├── logging.yml          # Dedicated logging configuration
@@ -610,6 +611,7 @@ ansible-role-tailscale/
     ├── main.yml             # Internal role variables
     ├── debian_12.yml        # Debian 12 specific variables
     ├── debian_13.yml        # Debian 13 specific variables
+    ├── redhat_10.yml        # EL10 specific variables (Rocky/RHEL/Alma 10)
     ├── redhat_9.yml         # EL9 specific variables (Rocky/RHEL/Alma 9)
     ├── ubuntu_24.04.yml     # Ubuntu 24.04 specific variables
     └── ubuntu_26.04.yml     # Ubuntu 26.04 specific variables
@@ -642,7 +644,7 @@ Runs on every pull request to `main` that is not a draft. A new push to the same
    - **Lint** — `yamllint` and `ansible-lint` (`ansible-lint.yml`)
    - **Galaxy Metadata Validation** — verifies `meta/main.yml` schema and requirements (`ansible-meta-validate.yml`)
    - **Security Scanning** — TruffleHog secret detection and Trivy IaC scanning (`ansible-security.yml`)
-   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `tags` and `uninstall` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12 and Rocky Linux 9 (20 jobs, `ansible-molecule.yml`)
+   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `tags` and `uninstall` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12, Rocky Linux 10 and Rocky Linux 9 (24 jobs, `ansible-molecule.yml`)
    - **SBOM** — a CycloneDX SBOM generated by Trivy and uploaded as a workflow artifact (`ansible-sbom.yml`)
 5. **Merge Check Gate** — single status check required by the repository ruleset; fails when any of the jobs above fails or is cancelled
 
@@ -764,8 +766,8 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
   roles:
     - role: grzegorzfranus.tailscale
 
-# Example: EL9 (Rocky Linux 9, RHEL 9) Installation
-- name: Configure Tailscale on EL9
+# Example: EL (Rocky Linux, RHEL 9 and 10) Installation
+- name: Configure Tailscale on EL
   hosts: el9_servers
   become: true
   vars:

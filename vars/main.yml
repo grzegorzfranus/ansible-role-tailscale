@@ -42,7 +42,7 @@ __tailscale_os_repo_list_url: >-
 # OS-specific prerequisite packages fallback (empty — user's defaults/main.yml are used)
 __tailscale_os_prerequisites: []
 
-# OS-specific logging defaults (overridden by redhat_9.yml for EL9)
+# OS-specific logging defaults (overridden by redhat_9.yml and redhat_10.yml)
 __tailscale_os_log_user: "{{ tailscale_log_user }}"
 __tailscale_os_log_group: "{{ tailscale_log_group }}"
 __tailscale_os_syslog_path: "/var/log/syslog"
