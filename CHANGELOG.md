@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.10.1...v1.11.0) (2026-12-25)
+
+
+### Features
+
+* add node settings, version pinning, IP forwarding and full removal ([#73](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/73)) ([#74](https://github.com/grzegorzfranus/ansible-role-tailscale/issues/74)) ([77b857d](https://github.com/grzegorzfranus/ansible-role-tailscale/commit/77b857d20121ee0e99c8115f1c647c4f9bc40a56))
+
 ## [1.10.1](https://github.com/grzegorzfranus/ansible-role-tailscale/compare/v1.10.0...v1.10.1) (2026-12-25)
 
 
