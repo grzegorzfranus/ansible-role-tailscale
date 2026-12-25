@@ -61,3 +61,41 @@
         - ansible_facts['service_mgr'] == 'systemd'
       changed_when: false
       failed_when: false
+
+    # AppArmor of the container host also confines processes in the container. The rsyslogd profile of an
+    # Ubuntu host (e.g. a GitHub runner) blocks the systemd journal, the only log source of rsyslog on EL.
+    # A copy of the binary has a different path, so the profile does not apply to it.
+    - name: Prepare | Run rsyslog outside the host AppArmor profile
+      when:
+        - ansible_facts['os_family'] == "RedHat"
+      block:
+        - name: Prepare | Install rsyslog
+          ansible.builtin.dnf:
+            name: rsyslog
+            state: present
+
+        - name: Prepare | Copy rsyslogd to a path without a profile
+          ansible.builtin.copy:
+            src: /usr/sbin/rsyslogd
+            dest: /usr/local/sbin/rsyslogd-molecule
+            remote_src: true
+            mode: '0755'
+
+        - name: Prepare | Create rsyslog drop-in directory
+          ansible.builtin.file:
+            path: /etc/systemd/system/rsyslog.service.d
+            state: directory
+            mode: '0755'
+
+        - name: Prepare | Start rsyslog from the copied binary
+          ansible.builtin.copy:
+            content: |
+              [Service]
+              ExecStart=
+              ExecStart=/usr/local/sbin/rsyslogd-molecule -n $SYSLOGD_OPTIONS
+            dest: /etc/systemd/system/rsyslog.service.d/molecule.conf
+            mode: '0644'
+
+        - name: Prepare | Reload systemd
+          ansible.builtin.systemd:
+            daemon_reload: true
